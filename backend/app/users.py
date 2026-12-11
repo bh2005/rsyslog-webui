@@ -9,11 +9,21 @@ from .security import hash_password, verify_password
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+def _to_user(u: UserRecord) -> User:
+    return User(username=u["username"], role=u["role"],
+                email=u.get("email", ""), hosts=u.get("hosts", []),
+                mail_alerts=u.get("mail_alerts", True))
+
+
+def _refresh_alerts() -> None:
+    # lazy import: settings imports from modules that import this one
+    from .settings import refresh_alerts
+    refresh_alerts()
+
+
 @router.get("", response_model=list[User])
 async def list_users(_: dict = Depends(require_role([UserRole.admin]))):
-    return [User(username=u["username"], role=u["role"],
-                 email=u.get("email", ""), hosts=u.get("hosts", []))
-            for u in fake_users_db.values()]
+    return [_to_user(u) for u in fake_users_db.values()]
 
 
 @router.post("", response_model=User, status_code=status.HTTP_201_CREATED)
@@ -27,18 +37,18 @@ async def create_user(data: UserCreate, current_user: dict = Depends(require_rol
         "hashed_password": hash_password(data.password),
         "role": UserRole(data.role),
         "email": data.email,
-        "hosts": data.hosts,
+        "hosts": [h.strip().lower() for h in data.hosts],
+        "mail_alerts": data.mail_alerts,
     }
     fake_users_db[data.username] = record
     log_action(current_user["username"], "user.create", f"username={data.username} role={data.role}")
-    return User(username=data.username, role=data.role, email=data.email, hosts=data.hosts)
+    _refresh_alerts()
+    return _to_user(record)
 
 
 @router.get("/me", response_model=User)
 async def get_own_profile(current_user: dict = Depends(get_current_user)):
-    u = fake_users_db.get(current_user["username"])
-    return User(username=u["username"], role=u["role"],
-                email=u.get("email", ""), hosts=u.get("hosts", []))
+    return _to_user(fake_users_db.get(current_user["username"]))
 
 
 @router.put("/me/profile", response_model=User)
@@ -50,9 +60,8 @@ async def update_own_profile(
     if data.email is not None:
         fake_users_db[username]["email"] = data.email
     log_action(username, "user.profile_update", f"email={data.email}")
-    u = fake_users_db[username]
-    return User(username=u["username"], role=u["role"],
-                email=u.get("email", ""), hosts=u.get("hosts", []))
+    _refresh_alerts()
+    return _to_user(fake_users_db[username])
 
 
 @router.put("/{username}", response_model=User)
@@ -75,7 +84,9 @@ async def update_user(
     if data.email is not None:
         fake_users_db[username]["email"] = data.email
     if data.hosts is not None:
-        fake_users_db[username]["hosts"] = data.hosts
+        fake_users_db[username]["hosts"] = [h.strip().lower() for h in data.hosts]
+    if data.mail_alerts is not None:
+        fake_users_db[username]["mail_alerts"] = data.mail_alerts
 
     u = fake_users_db[username]
     changes = []
@@ -83,10 +94,11 @@ async def update_user(
     if data.email is not None:   changes.append(f"email={data.email}")
     if data.hosts is not None:   changes.append(f"hosts={data.hosts}")
     if data.password is not None: changes.append("password=***")
+    if data.mail_alerts is not None: changes.append(f"mail_alerts={data.mail_alerts}")
     log_action(current_user["username"], "user.update",
                f"username={username} " + " ".join(changes))
-    return User(username=u["username"], role=u["role"],
-                email=u.get("email", ""), hosts=u.get("hosts", []))
+    _refresh_alerts()
+    return _to_user(u)
 
 
 @router.delete("/{username}", status_code=status.HTTP_204_NO_CONTENT)
@@ -97,6 +109,7 @@ async def delete_user(username: str, current_user: dict = Depends(require_role([
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete your own account")
     del fake_users_db[username]
     log_action(current_user["username"], "user.delete", f"username={username}")
+    _refresh_alerts()
 
 
 @router.put("/me/password")

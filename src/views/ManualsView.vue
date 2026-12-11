@@ -189,16 +189,16 @@ onMounted(load);
 .manuals-sidebar {
   width: 280px;
   flex-shrink: 0;
-  border-right: 1px solid #e2e8f0;
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #f8fafc;
+  background: var(--bg);
 }
 
 .manuals-sidebar-header {
   padding: 14px 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -209,7 +209,7 @@ onMounted(load);
 .manuals-sidebar-title {
   font-weight: 600;
   font-size: 13px;
-  color: #1e293b;
+  color: var(--text);
 }
 
 .upload-btn {
@@ -241,13 +241,13 @@ onMounted(load);
   transition: background .12s;
 }
 
-.manuals-item:hover { background: #f1f5f9; }
+.manuals-item:hover { background: var(--border-soft); }
 .manuals-item.active { background: #eff6ff; border-left-color: #3b82f6; }
 
 .manuals-icon {
   width: 16px; height: 16px;
   flex-shrink: 0;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .manuals-item.active .manuals-icon { color: #3b82f6; }
@@ -256,7 +256,7 @@ onMounted(load);
 .manuals-item-name {
   font-size: 13px;
   font-weight: 500;
-  color: #1e293b;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -317,15 +317,15 @@ onMounted(load);
 /* Delete modal reuse */
 .pw-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45);
   display: flex; align-items: center; justify-content: center; z-index: 200; }
-.pw-modal { background: white; border-radius: 10px; width: 380px; max-width: 95vw;
+.pw-modal { background: var(--surface); border-radius: 10px; width: 380px; max-width: 95vw;
   box-shadow: 0 20px 60px rgba(0,0,0,.25); }
 .pw-header { display: flex; justify-content: space-between; align-items: center;
-  padding: 16px 20px; border-bottom: 1px solid #e2e8f0; font-weight: 600; font-size: 15px; }
+  padding: 16px 20px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 15px; }
 .pw-close { background: none; border: none; cursor: pointer; font-size: 18px; opacity: .5; }
 .pw-close:hover { opacity: 1; }
 .pw-body { padding: 16px 20px; }
 .pw-footer { display: flex; justify-content: flex-end; gap: 8px;
-  padding: 12px 20px; border-top: 1px solid #e2e8f0; }
+  padding: 12px 20px; border-top: 1px solid var(--border); }
 
 .btn-danger {
   background: #ef4444; color: white; border: none; border-radius: 6px;

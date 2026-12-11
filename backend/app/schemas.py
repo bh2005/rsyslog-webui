@@ -37,6 +37,7 @@ class User(BaseModel):
     role: str
     email: str = ""
     hosts: list[str] = []  # empty = unrestricted (admin); non-empty = restricted to these hosts
+    mail_alerts: bool = True
 
 
 class RsyslogConfigUpdate(BaseModel):
@@ -49,6 +50,7 @@ class UserCreate(BaseModel):
     role: str = "viewer"
     email: str = ""
     hosts: list[str] = []
+    mail_alerts: bool = True
 
 
 class UserUpdate(BaseModel):
@@ -56,6 +58,7 @@ class UserUpdate(BaseModel):
     role: str | None = None
     email: str | None = None
     hosts: list[str] | None = None
+    mail_alerts: bool | None = None
 
 
 class ForwardingSettings(BaseModel):

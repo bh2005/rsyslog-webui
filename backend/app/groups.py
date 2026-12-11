@@ -61,35 +61,54 @@ def get_user_effective_hosts(username: str) -> list[str] | None:
 
 
 def get_alert_recipients_for_host(host: str) -> list[str]:
-    """Returns email addresses that should receive alerts for this host."""
-    emails: set[str] = set()
-    groups = _load_groups()
-
-    for u in fake_users_db.values():
-        email = u.get("email", "").strip()
-        if not email:
-            continue
-
-        effective = get_user_effective_hosts(u["username"])
-        if effective is None or host in effective:
-            emails.add(email)
-
-    return list(emails)
+    """Returns email addresses that should receive alerts for this host.
+    Ist niemand zustaendig, bekommen sie die Admins (Fallback)."""
+    host = host.strip().lower()
+    assigned = [email for email, hosts in collect_email_recipients() if host in hosts]
+    return assigned or collect_fallback_recipients()
 
 
 def collect_email_recipients() -> list[tuple[str, list[str]]]:
-    """For email conf generation: [(email, effective_hosts)] — empty hosts = unrestricted."""
+    """[(email, hosts)] fuer Mail-Alarme. Es zaehlen nur ausdruecklich zugewiesene
+    Hosts (direkt oder ueber Gruppen) -- auch bei Admins, die zwar alles sehen,
+    aber nicht ungefragt Mails zu allem bekommen sollen. Mehrere Konten mit
+    derselben Adresse werden zusammengefasst. Gesperrte Konten und Konten mit
+    abgeschalteten E-Mail-Alarmen werden uebersprungen."""
+    merged: dict[str, tuple[str, set[str]]] = {}
     groups = _load_groups()
-    result: list[tuple[str, list[str]]] = []
 
     for u in fake_users_db.values():
         email = u.get("email", "").strip()
-        if not email:
+        if not email or u.get("locked") or not u.get("mail_alerts", True):
             continue
-        effective = get_user_effective_hosts(u["username"])
-        result.append((email, effective if effective is not None else []))
+        hosts = {h.strip().lower() for h in u.get("hosts", [])}
+        for g in groups.values():
+            if u["username"] in g.members:
+                hosts.update(h.strip().lower() for h in g.hosts)
+        hosts.discard("")
+        if not hosts:
+            continue
+        merged.setdefault(email.lower(), (email, set()))[1].update(hosts)
 
-    return result
+    return sorted((email, sorted(hosts)) for email, hosts in merged.values())
+
+
+def collect_fallback_recipients() -> list[str]:
+    """Admins (mit Adresse und aktiven E-Mail-Alarmen) fuer Hosts, fuer die
+    sonst niemand eine Mail bekaeme."""
+    emails: dict[str, str] = {}
+    for u in fake_users_db.values():
+        email = u.get("email", "").strip()
+        if (u.get("role") == UserRole.admin and email
+                and not u.get("locked") and u.get("mail_alerts", True)):
+            emails.setdefault(email.lower(), email)
+    return sorted(emails.values())
+
+
+def _refresh_alerts() -> None:
+    # Lazy Import, settings.py importiert umgekehrt aus diesem Modul
+    from .settings import refresh_alerts
+    refresh_alerts()
 
 
 # ── CRUD endpoints ────────────────────────────────────────────────────────────
@@ -112,6 +131,7 @@ async def create_group(
     groups[data.name] = g
     _save_groups(groups)
     log_action(current_user["username"], "group.create", data.name)
+    _refresh_alerts()
     return g
 
 
@@ -135,6 +155,7 @@ async def update_group(
     _save_groups(groups)
     log_action(current_user["username"], "group.update",
                f"name={name} members={len(g.members)} hosts={len(g.hosts)}")
+    _refresh_alerts()
     return g
 
 
@@ -149,3 +170,4 @@ async def delete_group(
     del groups[name]
     _save_groups(groups)
     log_action(current_user["username"], "group.delete", name)
+    _refresh_alerts()

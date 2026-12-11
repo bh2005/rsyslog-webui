@@ -49,9 +49,16 @@
                     placeholder="name@example.com"
                     style="width:180px;"
                   />
+                  <label class="host-check" style="margin-top:6px;">
+                    <input type="checkbox" v-model="editingUser.mail_alerts" />
+                    <span>E-Mail-Alarme</span>
+                  </label>
                 </template>
                 <template v-else>
                   <span class="text-muted" style="font-size:12px;">{{ u.email || '—' }}</span>
+                  <div v-if="u.mail_alerts === false" style="margin-top:3px;">
+                    <span class="badge badge-gray" style="font-size:10px;">Alarme aus</span>
+                  </div>
                 </template>
               </td>
 
@@ -165,9 +172,9 @@ import { onMounted, ref } from 'vue';
 import { useAuthStore } from '../stores/auth';
 import { apiClient } from '../api';
 
-interface UserEntry   { username: string; role: string; email: string; hosts: string[]; }
+interface UserEntry   { username: string; role: string; email: string; hosts: string[]; mail_alerts: boolean; }
 interface HostEntry   { name: string; display_name: string; ip: string; }
-interface EditState   { username: string; role: string; password: string; email: string; hosts: string[]; }
+interface EditState   { username: string; role: string; password: string; email: string; hosts: string[]; mail_alerts: boolean; }
 
 const auth = useAuthStore();
 const currentUsername = auth.user?.username ?? '';
@@ -212,6 +219,7 @@ function startEdit(u: UserEntry) {
     password: '',
     email: u.email,
     hosts: [...(u.hosts ?? [])],
+    mail_alerts: u.mail_alerts !== false,
   };
 }
 
@@ -226,6 +234,7 @@ async function saveEdit() {
       role: editingUser.value.role,
       email: editingUser.value.email,
       hosts: editingUser.value.hosts,
+      mail_alerts: editingUser.value.mail_alerts,
     };
     if (editingUser.value.password) payload.password = editingUser.value.password;
     await apiClient.put(`/users/${editingUser.value.username}`, payload);

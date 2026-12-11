@@ -8,6 +8,7 @@
 
       <!-- Header -->
       <div class="sidebar-header">
+        <img src="/logo.svg" alt="" width="30" height="30" style="flex-shrink:0;" />
         <div class="sidebar-brand">
           <div class="sidebar-brand-name">RSYSLOG Manager</div>
           <div class="sidebar-brand-sub">Log Management</div>
@@ -134,6 +135,12 @@
             <div class="sidebar-username">{{ user?.username }}</div>
             <div class="sidebar-role">{{ user?.role }} <span style="font-size:9px;opacity:.5;">⚙</span></div>
           </div>
+          <button class="btn-icon" :title="isDark ? 'Light Mode' : 'Dark Mode'" @click="toggleTheme">
+            <svg viewBox="0 0 24 24">
+              <path v-if="isDark" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.36 6.36l-.7-.7M6.34 6.34l-.7-.7m12.72 0l-.7.7M6.34 17.66l-.7.7M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+              <path v-else d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+            </svg>
+          </button>
           <button class="btn-icon" title="Hilfe (F1)" @click="helpOpen = !helpOpen" style="font-size:15px;font-weight:700;">?</button>
           <button class="btn-icon" title="Abmelden" @click="logout">
             <svg viewBox="0 0 24 24">
@@ -215,6 +222,7 @@
 </template>
 
 <script setup lang="ts">
+import { isDark, toggleTheme } from './theme';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './stores/auth';
@@ -343,17 +351,17 @@ async function changePassword() {
 /* Password modal */
 .pw-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45);
   display: flex; align-items: center; justify-content: center; z-index: 200; }
-.pw-modal { background: white; border-radius: 10px; width: 380px; max-width: 95vw;
+.pw-modal { background: var(--surface); border-radius: 10px; width: 380px; max-width: 95vw;
   box-shadow: 0 20px 60px rgba(0,0,0,.25); }
 .pw-header { display: flex; justify-content: space-between; align-items: center;
-  padding: 16px 20px; border-bottom: 1px solid #e2e8f0; font-weight: 600; font-size: 15px; }
+  padding: 16px 20px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 15px; }
 .pw-close { background: none; border: none; cursor: pointer; font-size: 18px; opacity: .5; }
 .pw-close:hover { opacity: 1; }
 .pw-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
 .pw-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .pw-field label { font-weight: 500; }
 .pw-footer { display: flex; justify-content: flex-end; gap: 8px;
-  padding: 12px 20px; border-top: 1px solid #e2e8f0; }
+  padding: 12px 20px; border-top: 1px solid var(--border); }
 .pw-alert { padding: 8px 12px; border-radius: 6px; font-size: 12px; }
 .pw-ok    { background: #dcfce7; color: #166534; }
 .pw-error { background: #fee2e2; color: #991b1b; }
@@ -363,11 +371,11 @@ async function changePassword() {
   margin-bottom: 16px; background: #fee2e2; border: 1.5px solid #ef4444; border-radius: 8px;
   font-size: 13px; color: #991b1b; position: sticky; top: 0; z-index: 50; }
 
-.pw-identity { display:flex; align-items:center; gap:12px; padding: 4px 0 12px; border-bottom:1px solid #e2e8f0; margin-bottom:12px; }
+.pw-identity { display:flex; align-items:center; gap:12px; padding: 4px 0 12px; border-bottom:1px solid var(--border); margin-bottom:12px; }
 .pw-avatar { background: var(--ks-500); color: #fff; border-radius: 50%; width: 36px; height: 36px;
   display:flex; align-items:center; justify-content:center; font-weight:700; font-size:16px; flex-shrink:0; }
 .pw-identity-name { font-weight: 600; font-size: 14px; margin-bottom: 3px; }
 .pw-section-title { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;
   letter-spacing: .06em; margin-bottom: 8px; }
-.pw-divider { border: none; border-top: 1px solid #e2e8f0; margin: 14px 0; }
+.pw-divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
 </style>

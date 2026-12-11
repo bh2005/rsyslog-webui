@@ -2,7 +2,24 @@
 
 ## [Unreleased]
 
+### Upgrade note
+- Add `call manager_alerts` to your receiving ruleset and allow `systemctl restart rsyslog` in sudoers
+  (see the manual, "E-Mail-Alarme einbinden")
+
+### Changed
+- New look: grey light mode, slate dark mode with a toggle in the sidebar, app logo
+- E-mail alerts only cover hosts explicitly assigned to a user (directly or via group), also for admins
+- All alert rules are generated into `/etc/rsyslog.d/05-manager-alerts.conf`; the config is checked before it
+  is applied and rsyslog is restarted only when it changed
+
+### Fixed
+- Alert rules never matched remote messages because they were generated outside the receiving ruleset
+- Mail actions had no queue, so an unresponsive mail server could stall log reception
+- "Neu generieren" in the e-mail settings now saves the form first
+- Dialogs were see-through because of an undefined CSS variable
+
 ### Added
+- Per-user switch for e-mail alerts; hosts without a responsible recipient are reported to the admins
 - Log analysis: save, update, rename, delete and reload up to 5 filters per user (stored server-side in
   `saved_filters.json`; `GET/PUT /users/me/filters`, `PATCH/DELETE /users/me/filters/{id}`)
 - Log analysis: optional regex search (`regex=true`); evaluated with the `regex` package and a per-line

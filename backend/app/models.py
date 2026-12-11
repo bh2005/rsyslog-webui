@@ -1,6 +1,8 @@
 from enum import Enum
 from typing import TypedDict
 
+from typing_extensions import NotRequired
+
 
 class UserRole(str, Enum):
     admin = "admin"
@@ -14,6 +16,7 @@ class UserRecord(TypedDict):
     role: UserRole
     email: str
     hosts: list[str]  # empty = unrestricted
+    mail_alerts: NotRequired[bool]  # missing = True
 
 
 fake_users_db: dict[str, UserRecord] = {

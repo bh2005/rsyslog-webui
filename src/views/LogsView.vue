@@ -550,7 +550,7 @@ onMounted(async () => {
 .msg-cell { word-break: break-word; max-width: 500px; }
 .log-empty { padding: 24px; text-align: center; font-size: 13px; }
 
-/* Farben als Variablen; Dark Mode überschreibt sie (wie styles.css via prefers-color-scheme) */
+/* Farben als Variablen; Dark Mode überschreibt sie (Klasse .dark am html-Element) */
 .log-table-wrap, .log-table {
   --row-crit: #fef2f2; --row-err: #fff7ed; --row-warn: #fefce8;
   --sev-crit-bg: #fee2e2; --sev-crit-fg: #991b1b;
@@ -560,16 +560,14 @@ onMounted(async () => {
   --sev-info-bg: #f1f5f9; --sev-info-fg: #475569;
   --mark-bg: #fde68a; --mark-fg: inherit;
 }
-@media (prefers-color-scheme: dark) {
-  .log-table-wrap, .log-table {
-    --row-crit: rgba(239, 68, 68, .16); --row-err: rgba(249, 115, 22, .14); --row-warn: rgba(234, 179, 8, .12);
-    --sev-crit-bg: #450a0a; --sev-crit-fg: #fca5a5;
-    --sev-err-bg: #431407;  --sev-err-fg: #fdba74;
-    --sev-warn-bg: #422006; --sev-warn-fg: #fde68a;
-    --sev-notice-bg: #0c2d48; --sev-notice-fg: #7dd3fc;
-    --sev-info-bg: #1e293b; --sev-info-fg: #94a3b8;
-    --mark-bg: #854d0e; --mark-fg: #fef9c3;
-  }
+.dark .log-table-wrap, .dark .log-table {
+  --row-crit: rgba(239, 68, 68, .16); --row-err: rgba(249, 115, 22, .14); --row-warn: rgba(234, 179, 8, .12);
+  --sev-crit-bg: #450a0a; --sev-crit-fg: #fca5a5;
+  --sev-err-bg: #431407;  --sev-err-fg: #fdba74;
+  --sev-warn-bg: #422006; --sev-warn-fg: #fde68a;
+  --sev-notice-bg: #0c2d48; --sev-notice-fg: #7dd3fc;
+  --sev-info-bg: #1e293b; --sev-info-fg: #94a3b8;
+  --mark-bg: #854d0e; --mark-fg: #fef9c3;
 }
 
 /* Row severity tints */
@@ -599,5 +597,7 @@ onMounted(async () => {
 .rx-toggle { font-size: 11px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
 .rx-toggle input { accent-color: var(--ks-400); margin: 0; }
 .trunc-note { color: #b45309; font-weight: 600; cursor: help; }
-@media (prefers-color-scheme: dark) { .trunc-note { color: #fbbf24; } }
+.dark .trunc-note {
+  color: #fbbf24;
+}
 </style>

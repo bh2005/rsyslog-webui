@@ -1,6 +1,7 @@
 <template>
   <div class="login-page">
     <div class="login-card">
+      <img src="/logo.svg" alt="" width="56" height="56" style="display:block;margin-bottom:14px;" />
       <div class="login-app-title">RSYSLOG Manager</div>
       <div class="login-app-sub">Anmeldung erforderlich</div>
 

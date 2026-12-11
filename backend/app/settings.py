@@ -1,5 +1,8 @@
 import json
+import logging
 import re
+import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +17,14 @@ from .schemas import (EmailSettings, ForwardingSettings, Host,
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 FORWARDING_CONF  = Path("/etc/rsyslog.d/99-forwarding.conf")
-EMAIL_CONF       = Path("/etc/rsyslog.d/99-email-alerts.conf")
+# Alle Mail-Alarme stehen in EINER Datei mit eigenem Ruleset "manager_alerts".
+# Das Empfangs-Ruleset ruft es per `call manager_alerts` auf (Regeln im
+# Default-Ruleset saehen die empfangenen Meldungen nie). Die Datei muss vor der
+# Empfangs-Config geladen werden (05-) und existiert immer, auch wenn leer.
+ALERT_CONF       = Path("/etc/rsyslog.d/05-manager-alerts.conf")
+LEGACY_ALERT_CONFS = (Path("/etc/rsyslog.d/99-email-alerts.conf"),
+                      Path("/etc/rsyslog.d/99-user-alerts.conf"))
+RSYSLOGD         = "/usr/sbin/rsyslogd"
 SETTINGS_DIR     = Path("/etc/rsyslog-manager")
 EMAIL_JSON       = SETTINGS_DIR / "email_settings.json"
 HOSTS_JSON       = SETTINGS_DIR / "hosts.json"
@@ -155,50 +165,147 @@ def _read_email() -> EmailSettings:
 def _write_email(cfg: EmailSettings) -> None:
     SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
     EMAIL_JSON.write_text(json.dumps(cfg.model_dump(), indent=2))
+    apply_alert_conf()
 
-    # Collect recipients using group-aware helper
-    from .groups import collect_email_recipients
-    alert_users = collect_email_recipients()  # [(email, effective_hosts)]
 
-    if not cfg.enabled or not cfg.smtp_server or not alert_users:
-        EMAIL_CONF.unlink(missing_ok=True)
-        return
+def _escape_rainerscript_string(s: str) -> str:
+    """Escape a value for a RainerScript string literal. Host names and addresses come
+    from user input and end up in a config file that rsyslog executes as root."""
+    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
 
-    EMAIL_CONF.parent.mkdir(parents=True, exist_ok=True)
 
+def _mail_action(cfg: EmailSettings, email_addr: str, subject_template: str, body_template: str) -> str:
+    """ommail-Action mit eigener Queue: ein haengender Mailserver darf den
+    Logempfang nie blockieren."""
+    esc = _escape_rainerscript_string
+    return (
+        f"    action(type=\"ommail\"\n"
+        f"           server=\"{esc(cfg.smtp_server)}\"\n"
+        f"           port=\"{cfg.smtp_port}\"\n"
+        f"           mailfrom=\"{esc(cfg.mail_from)}\"\n"
+        f"           mailto=\"{esc(email_addr)}\"\n"
+        f"           subject.template=\"{subject_template}\"\n"
+        f"           template=\"{body_template}\"\n"
+        f"           action.execOnlyOnceEveryInterval=\"{cfg.throttle_interval}\"\n"
+        f"           queue.type=\"LinkedList\"\n"
+        f"           queue.size=\"2000\"\n"
+        f"           queue.timeoutEnqueue=\"0\"\n"
+        f"           queue.workerThreads=\"1\"\n"
+        f"           action.resumeRetryCount=\"3\"\n"
+        f"           action.resumeInterval=\"60\")"
+    )
+
+
+def _host_condition(hosts: list[str]) -> str:
+    return "(" + " or ".join(
+        f'tolower($hostname) == "{_escape_rainerscript_string(h.lower())}"' for h in hosts
+    ) + ")"
+
+
+def _severity_rules(cfg: EmailSettings) -> list[str]:
+    """Eine Regel je Empfaenger fuer die ihm zugewiesenen Hosts, dazu der
+    Admin-Fallback fuer alle Hosts ohne zustaendigen Empfaenger."""
+    from .groups import collect_email_recipients, collect_fallback_recipients
     rules: list[str] = []
-    for email_addr, hosts in alert_users:
-        if hosts:
-            host_cond = " or ".join(f'$hostname == "{h}"' for h in hosts)
-            condition = f"({host_cond}) and $syslogseverity <= {cfg.min_severity}"
-            comment = f"# {email_addr} → {', '.join(hosts)}"
-        else:
-            condition = f"$syslogseverity <= {cfg.min_severity}"
-            comment = f"# {email_addr} → alle Hosts"
-
+    recipients = collect_email_recipients()  # [(email, hosts)]
+    for email_addr, hosts in recipients:
         rules.append(
-            f"{comment}\n"
-            f"if {condition} then\n"
-            f"  action(type=\"ommail\"\n"
-            f"         server=\"{cfg.smtp_server}\"\n"
-            f"         port=\"{cfg.smtp_port}\"\n"
-            f"         mailfrom=\"{cfg.mail_from}\"\n"
-            f"         mailto=\"{email_addr}\"\n"
-            f"         subject.text=\"rsyslog Alert [%syslogseverity-text%]: %hostname%\"\n"
-            f"         action.execOnlyOnceEveryInterval=\"{cfg.throttle_interval}\"\n"
-            f"         template=\"T_MANAGER_ALERT_BODY\")"
+            f"    # {email_addr}: {', '.join(hosts)}\n"
+            f"    if {_host_condition(hosts)} and $syslogseverity <= {int(cfg.min_severity)} then {{\n"
+            + _mail_action(cfg, email_addr, "T_MANAGER_ALERT_SUBJECT", "T_MANAGER_ALERT_BODY")
+            + "\n    }"
         )
 
-    EMAIL_CONF.write_text(
+    covered = sorted({h for _, hosts in recipients for h in hosts})
+    unassigned = f"not {_host_condition(covered)} and " if covered else ""
+    for email_addr in collect_fallback_recipients():
+        rules.append(
+            f"    # Fallback an Admin {email_addr}: Hosts ohne zustaendigen Empfaenger\n"
+            f"    if {unassigned}$syslogseverity <= {int(cfg.min_severity)} then {{\n"
+            + _mail_action(cfg, email_addr, "T_MANAGER_ALERT_SUBJECT", "T_MANAGER_ALERT_BODY")
+            + "\n    }"
+        )
+    return rules
+
+
+def build_alert_conf(cfg: EmailSettings) -> str:
+    rules: list[str] = []
+    if cfg.enabled and cfg.smtp_server:
+        rules = _severity_rules(cfg)
+
+    body = "    continue\n"
+    if rules:
+        # Verbindungsmeldungen der Clients (z. B. nach rsyslog-Neustart) nie mailen
+        body = (
+            '  if not ($programname == "rsyslogd" and ($msg contains "omfwd" '
+            'or $msg contains "cannot connect to")) then {\n'
+            + "\n\n".join(rules) + "\n  }\n"
+        )
+
+    return (
         f"{MANAGED_MARKER}\n\n"
-        f"module(load=\"ommail\")\n\n"
-        f"template(name=\"T_MANAGER_ALERT_BODY\" type=\"string\"\n"
-        f"  string=\"Alert from %hostname% (%fromhost-ip%)\\n"
-        f"Severity:  %syslogseverity-text%\\n"
-        f"Program:   %programname%\\n"
-        f"Message:   %msg%\\n\")\n\n"
-        + "\n\n".join(rules) + "\n"
+        'module(load="ommail")\n\n'
+        'template(name="T_MANAGER_ALERT_SUBJECT" type="string"\n'
+        '  string="rsyslog Alert [%syslogseverity-text%]: %hostname%")\n\n'
+        'template(name="T_MANAGER_ALERT_BODY" type="string"\n'
+        '  string="Alert from %hostname% (%fromhost-ip%)\\n'
+        'Severity:  %syslogseverity-text%\\nProgram:   %programname%\\nMessage:   %msg%\\n")\n\n'
+        'ruleset(name="manager_alerts") {\n' + body + "}\n"
     )
+
+
+def _check_alert_conf(content: str) -> None:
+    """Prueft nur die Alarm-Config in einem Minimal-Rahmen. Die Gesamtconfig kann
+    der Service-Benutzer nicht pruefen (kein Lesezugriff auf die TLS-Schluessel)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        candidate = Path(tmp) / "alerts.conf"
+        candidate.write_text(content)
+        main = Path(tmp) / "main.conf"
+        main.write_text(
+            f'include(file="{candidate}")\n'
+            'ruleset(name="check") { call manager_alerts }\n'
+            'action(type="omfile" file="/dev/null")\n'
+        )
+        result = subprocess.run([RSYSLOGD, "-N1", "-f", str(main)],
+                                capture_output=True, text=True, timeout=30)
+    if result.returncode != 0:
+        raise RuntimeError(f"rsyslog-Konfigurationspruefung fehlgeschlagen: {result.stderr.strip()[-500:]}")
+
+
+def apply_alert_conf() -> bool:
+    """Prueft die Alarm-Config, schreibt sie und startet rsyslog neu, wenn sich
+    etwas geaendert hat. Bei fehlgeschlagener Pruefung bleibt der alte Stand."""
+    content = build_alert_conf(_read_email())
+    old = ALERT_CONF.read_text() if ALERT_CONF.exists() else None
+    for legacy in LEGACY_ALERT_CONFS:
+        legacy.unlink(missing_ok=True)
+    if content == old:
+        return False
+
+    if not Path(RSYSLOGD).exists():
+        # Development system without rsyslog: write the file, nothing to check or restart
+        ALERT_CONF.parent.mkdir(parents=True, exist_ok=True)
+        ALERT_CONF.write_text(content)
+        return True
+
+    _check_alert_conf(content)
+    ALERT_CONF.parent.mkdir(parents=True, exist_ok=True)
+    ALERT_CONF.write_text(content)
+    ALERT_CONF.chmod(0o644)
+    restart = subprocess.run(["sudo", "-n", "systemctl", "restart", "rsyslog"],
+                             capture_output=True, text=True, timeout=30)
+    if restart.returncode != 0:
+        raise RuntimeError(f"rsyslog-Neustart fehlgeschlagen: {restart.stderr.strip()[-300:]}")
+    return True
+
+
+def refresh_alerts() -> None:
+    """Nach Aenderungen an Benutzern/Gruppen aufrufen. Fehler werden nur
+    protokolliert, damit die eigentliche Aenderung nicht scheitert."""
+    try:
+        apply_alert_conf()
+    except Exception:
+        logging.getLogger(__name__).exception("Alarm-Konfiguration konnte nicht angewendet werden")
 
 
 @router.get("/email", response_model=EmailSettings)

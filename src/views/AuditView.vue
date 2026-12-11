@@ -191,7 +191,7 @@ onMounted(load);
 .detail-cell { word-break: break-all; font-family: ui-monospace, monospace; font-size: 11px; }
 .audit-empty { padding: 24px; text-align: center; font-size: 13px; }
 
-/* Farben als Variablen; Dark Mode überschreibt sie (wie styles.css via prefers-color-scheme) */
+/* Farben als Variablen; Dark Mode überschreibt sie (Klasse .dark am html-Element) */
 .audit-table-wrap, .audit-table {
   --tag-blue-bg: #dbeafe;   --tag-blue-fg: #1e40af;
   --tag-green-bg: #dcfce7;  --tag-green-fg: #166534;
@@ -201,16 +201,14 @@ onMounted(load);
   --tag-gray-bg: #f1f5f9;   --tag-gray-fg: #475569;
   --row-danger: #fff5f5; --row-warn: #fffbeb;
 }
-@media (prefers-color-scheme: dark) {
-  .audit-table-wrap, .audit-table {
-    --tag-blue-bg: #1e3a5f;   --tag-blue-fg: #93c5fd;
-    --tag-green-bg: #14532d;  --tag-green-fg: #86efac;
-    --tag-warn-bg: #422006;   --tag-warn-fg: #fde68a;
-    --tag-danger-bg: #450a0a; --tag-danger-fg: #fca5a5;
-    --tag-purple-bg: #3b0764; --tag-purple-fg: #d8b4fe;
-    --tag-gray-bg: #1e293b;   --tag-gray-fg: #94a3b8;
-    --row-danger: rgba(239, 68, 68, .14); --row-warn: rgba(234, 179, 8, .12);
-  }
+.dark .audit-table-wrap, .dark .audit-table {
+  --tag-blue-bg: #1e3a5f;   --tag-blue-fg: #93c5fd;
+  --tag-green-bg: #14532d;  --tag-green-fg: #86efac;
+  --tag-warn-bg: #422006;   --tag-warn-fg: #fde68a;
+  --tag-danger-bg: #450a0a; --tag-danger-fg: #fca5a5;
+  --tag-purple-bg: #3b0764; --tag-purple-fg: #d8b4fe;
+  --tag-gray-bg: #1e293b;   --tag-gray-fg: #94a3b8;
+  --row-danger: rgba(239, 68, 68, .14); --row-warn: rgba(234, 179, 8, .12);
 }
 
 /* Action tags */

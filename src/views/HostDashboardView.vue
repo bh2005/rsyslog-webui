@@ -239,7 +239,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
   padding: 2px 8px; border-radius: 9px; }
 .badge-hb-crit    { background: #fecaca; color: #991b1b; font-size: 10px; font-weight: 700;
   padding: 2px 8px; border-radius: 9px; }
-.badge-hb-unknown { background: #f1f5f9; color: #64748b; font-size: 10px; font-weight: 700;
+.badge-hb-unknown { background: var(--border-soft); color: var(--text-muted); font-size: 10px; font-weight: 700;
   padding: 2px 8px; border-radius: 9px; }
 
 /* Toggle */

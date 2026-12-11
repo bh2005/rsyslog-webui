@@ -563,10 +563,14 @@ async function saveEmail() {
 }
 
 async function regenerateEmail() {
+  // Erst speichern, sonst wird die Konfiguration aus dem alten Stand erzeugt
+  savingEmail.value = true;
   try {
+    await apiClient.put('/settings/email', { ...email });
     await apiClient.post('/settings/email/regenerate');
-    flash('E-Mail-Konfiguration neu generiert.');
+    flash('E-Mail-Einstellungen gespeichert und Konfiguration neu generiert.');
   } catch (e: any) { flash(e.response?.data?.detail ?? 'Fehler.', 'error'); }
+  finally { savingEmail.value = false; }
 }
 
 // ── Maintenance ────────────────────────────────────────────────────────────

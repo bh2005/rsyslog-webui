@@ -407,14 +407,33 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ### systemctl-Berechtigungen
 
-Das Backend ruft `systemctl reload rsyslog` und `systemctl show rsyslog` auf. Der Prozess-Benutzer benötigt dafür entweder Root-Rechte oder eine sudoers-Ausnahme:
+Das Backend ruft `systemctl reload rsyslog`, `systemctl restart rsyslog` (bei geänderten E-Mail-Alarmen) und `systemctl show rsyslog` auf. Der Prozess-Benutzer benötigt dafür entweder Root-Rechte oder eine sudoers-Ausnahme:
 
 ```bash
 # sudoers-Eintrag (empfohlen für Produktion)
 sudo tee /etc/sudoers.d/rsyslog-manager <<'EOF'
-rsyslog-manager ALL=(ALL) NOPASSWD: /bin/systemctl reload rsyslog, /bin/systemctl show rsyslog, /bin/systemctl is-active rsyslog, /bin/systemctl is-enabled rsyslog
+rsyslog-manager ALL=(ALL) NOPASSWD: /bin/systemctl reload rsyslog, /bin/systemctl restart rsyslog, /usr/bin/systemctl restart rsyslog, /bin/systemctl show rsyslog, /bin/systemctl is-active rsyslog, /bin/systemctl is-enabled rsyslog
 EOF
 ```
+
+### E-Mail-Alarme einbinden
+
+Die Anwendung erzeugt alle Alarmregeln in `/etc/rsyslog.d/05-manager-alerts.conf` (Ruleset `manager_alerts`).
+Damit empfangene Meldungen geprüft werden, muss das Empfangs-Ruleset dieses Ruleset aufrufen:
+
+```
+ruleset(name="remote") {
+    call manager_alerts
+    # ... bisherige Aktionen
+}
+```
+
+Hinweise:
+
+- Die Datei muss **vor** der Empfangs-Konfiguration geladen werden (daher `05-`).
+- Eine Mail bekommt nur, wem ein Host ausdrücklich zugewiesen ist (direkt oder über eine Gruppe).
+  Hosts ohne zuständigen Empfänger gehen an die Administratoren.
+- Je Benutzer lassen sich E-Mail-Alarme abschalten.
 
 ---
 
