@@ -19,6 +19,8 @@ from .security import hash_password
 from .settings import refresh_alerts, router as settings_router
 from .syslogs import router as syslogs_router
 from .saved_filters import router as saved_filters_router
+from .user_alerts import admin_router as user_alerts_admin_router
+from .user_alerts import router as user_alerts_router
 from .users import router as users_router
 
 # basicConfig first so root logger level = INFO, then ring-buffer handler
@@ -47,6 +49,8 @@ app.include_router(rsyslog_router)
 app.include_router(settings_router)
 app.include_router(syslogs_router)
 app.include_router(saved_filters_router)
+app.include_router(user_alerts_router)
+app.include_router(user_alerts_admin_router)
 app.include_router(users_router)
 
 

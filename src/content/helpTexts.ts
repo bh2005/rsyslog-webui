@@ -212,7 +212,7 @@ export const helpTexts: Record<string, string> = {
 <h3>Log-Weiterleitung</h3>
 <p>Schreibt <code>/etc/rsyslog.d/99-forwarding.conf</code>. TCP (<code>@@</code>) oder UDP (<code>@</code>). Leer lassen = keine Weiterleitung.</p>
 <h3>E-Mail-Alerts</h3>
-<p>Meldungen werden <b>je Host gesammelt</b>. Eine Sammelmail geht raus, sobald die eingestellte Anzahl (Standard 50) erreicht ist oder die älteste Meldung die eingestellte Zeit (Standard 30 Min.) wartet. Empfänger ergeben sich aus den Benutzer- und Gruppen-Zuweisungen. Während eines Wartungsfensters wird gesammelt und danach verschickt (höchstens 1000 Meldungen je Host).</p>
+<p>Meldungen werden <b>je Host gesammelt</b>. Eine Sammelmail geht raus, sobald die eingestellte Anzahl (Standard 50) erreicht ist oder die älteste Meldung die eingestellte Zeit (Standard 30 Min.) wartet. Das gilt auch für persönliche Alerts. Empfänger ergeben sich aus den Benutzer- und Gruppen-Zuweisungen. Während eines Wartungsfensters wird gesammelt und danach verschickt (höchstens 1000 Meldungen je Host).</p>
 <p>Beim Aktivieren, Deaktivieren oder Ändern der Severity wird rsyslog automatisch neu gestartet.</p>
 <h3>Wartungsfenster</h3>
 <ul>
@@ -221,6 +221,13 @@ export const helpTexts: Record<string, string> = {
 </ul>
 <hr>
 <p class="help-tip">💡 Managed-Dateien (forwarding, email-alerts) werden vom System automatisch überschrieben. Nicht manuell editieren.</p>
+`,
+
+  '/user-alerts': `
+<h2>Alerts-Verwaltung</h2>
+<p>Persönliche Alerts aller Benutzer ansehen, anlegen und löschen. Jeder Benutzer pflegt seine eigenen unter <b>Mein Profil → Meine Alerts</b>.</p>
+<p>Ein Alert filtert nach Freitext, Mindest-Schweregrad, Facility und/oder Programm, optional auf bestimmte Hosts. Alle gesetzten Bedingungen müssen zutreffen. Die Treffer kommen als Sammelmail je Host.</p>
+<p class="help-tip">💡 Voraussetzung: E-Mail-Alerts sind aktiviert, der Benutzer hat eine E-Mail-Adresse und E-Mail-Alarme sind für ihn eingeschaltet.</p>
 `,
 
   '/audit': `

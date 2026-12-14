@@ -3,7 +3,8 @@
 rsyslog schreibt alarmwürdige Meldungen als JSON-Zeilen in QUEUE_FILE (siehe
 settings.build_alert_conf). Ein Hintergrund-Thread puffert sie je Host und verschickt
 eine Mail, sobald `bulk_max_messages` erreicht sind oder die älteste Meldung
-`bulk_interval_min` Minuten wartet.
+`bulk_interval_min` Minuten wartet. Zeilen mit "to" stammen aus persönlichen
+Alarmen und werden je Empfänger und Host gebündelt.
 """
 import json
 import logging
@@ -32,7 +33,7 @@ class MailDigest:
         self.state_file = state_file
         self.retry_after = 0.0
         self.offset = 0
-        self.hosts: dict[str, dict] = {}   # host -> {"items": [...], "dropped": n}
+        self.hosts: dict[str, dict] = {}   # "to\thost" -> {"items": [...], "dropped": n}
         try:
             data = json.loads(state_file.read_text(encoding="utf-8"))
             self.offset, self.hosts = data["offset"], data["hosts"]
@@ -71,7 +72,8 @@ class MailDigest:
                 continue
             item["msg"] = str(item.get("msg", ""))[:MAX_MSG_CHARS]
             item["recv"] = now
-            buf = self.hosts.setdefault(host, {"items": [], "dropped": 0})
+            key = f"{item.pop('to', '')}\t{host}"
+            buf = self.hosts.setdefault(key, {"items": [], "dropped": 0})
             buf["items"].append(item)
             if len(buf["items"]) > MAX_PENDING:
                 del buf["items"][0]
@@ -112,15 +114,16 @@ class MailDigest:
             return
 
         interval = cfg.bulk_interval_min * 60
-        for host in list(self.hosts):
-            buf = self.hosts[host]
+        for key in list(self.hosts):
+            to, _, host = key.partition("\t")
+            buf = self.hosts[key]
             while buf["items"] and (len(buf["items"]) >= cfg.bulk_max_messages
                                     or now - buf["items"][0]["recv"] >= interval):
                 batch = buf["items"][:cfg.bulk_max_messages]
-                recipients = recipients_for(host)
+                recipients = [to] if to else recipients_for(host)
                 if recipients:
                     try:
-                        send(cfg, recipients, build_mail(host, batch, buf["dropped"]))
+                        send(cfg, recipients, build_mail(host, batch, buf["dropped"], personal=bool(to)))
                     except Exception as exc:
                         logger.warning("Mail-Digest: Versand für %s fehlgeschlagen: %s", host, exc)
                         self.retry_after = now + RETRY_S
@@ -128,11 +131,11 @@ class MailDigest:
                 del buf["items"][:len(batch)]
                 buf["dropped"] = 0
                 if not buf["items"]:
-                    del self.hosts[host]
+                    del self.hosts[key]
                 self._save()
 
 
-def build_mail(host: str, batch: list[dict], dropped: int = 0) -> MIMEText:
+def build_mail(host: str, batch: list[dict], dropped: int = 0, personal: bool = False) -> MIMEText:
     lines = [f"Host: {host}", f"Meldungen: {len(batch)}"]
     if dropped:
         lines.append(f"Verworfen (Puffer voll): {dropped}")
@@ -141,7 +144,8 @@ def build_mail(host: str, batch: list[dict], dropped: int = 0) -> MIMEText:
               for i in batch]
     msg = MIMEText("\n".join(lines) + "\n", "plain", "utf-8")
     safe_host = " ".join(host.split())
-    msg["Subject"] = f"rsyslog Alert: {safe_host} ({len(batch)} Meldungen)"
+    kind = " (persoenlicher Filter)" if personal else ""
+    msg["Subject"] = f"rsyslog Alert{kind}: {safe_host} ({len(batch)} Meldungen)"
     return msg
 
 

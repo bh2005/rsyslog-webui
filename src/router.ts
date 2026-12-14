@@ -14,6 +14,7 @@ import HostDashboardView from './views/HostDashboardView.vue';
 import ManualsView from './views/ManualsView.vue';
 import SystemLogsView from './views/SystemLogsView.vue';
 import ReceiverView from './views/ReceiverView.vue';
+import UserAlertsView from './views/UserAlertsView.vue';
 
 const routes = [
   {
@@ -98,6 +99,12 @@ const routes = [
     path: '/syslogs',
     name: 'SystemLogs',
     component: SystemLogsView,
+    meta: { requiresAuth: true, requiresAdmin: true },
+  },
+  {
+    path: '/user-alerts',
+    name: 'UserAlerts',
+    component: UserAlertsView,
     meta: { requiresAuth: true, requiresAdmin: true },
   },
 ];

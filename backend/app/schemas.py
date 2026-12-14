@@ -79,6 +79,27 @@ class EmailSettings(BaseModel):
     # Recipients derived from user.email + user.hosts assignments
 
 
+class UserAlert(BaseModel):
+    """Persoenlicher Alert eines Users: Freitext-Suche, Mindest-Schweregrad, Facility
+    und/oder Programmname, optional auf bestimmte Hosts eingeschraenkt. Unabhaengig
+    von den globalen severity-basierten Email-Alerts in EmailSettings (nutzt aber
+    deren SMTP-Config). Alle gesetzten Bedingungen werden UND-verknuepft."""
+    id: str
+    pattern: str = ""                 # Freitext-Contains-Match im Log-Inhalt; "" = kein Text-Filter
+    min_severity: int | None = None   # 0=emerg..7=debug, "so schwer oder schwerer"; None = kein Filter
+    facility: str = ""                # Exakter Match, z.B. "daemon", "local0"; "" = kein Filter
+    program: str = ""                 # Contains-Match auf Programmname, z.B. "sshd"; "" = kein Filter
+    hosts: list[str] = []             # leer = alle Hosts, die der User sehen darf
+
+
+class UserAlertCreate(BaseModel):
+    pattern: str = ""
+    min_severity: int | None = None
+    facility: str = ""
+    program: str = ""
+    hosts: list[str] = []
+
+
 class RotationSettings(BaseModel):
     enabled: bool = True
     log_base_dir: str = "/data/syslog"

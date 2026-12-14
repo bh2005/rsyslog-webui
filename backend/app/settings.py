@@ -169,37 +169,129 @@ def _write_email(cfg: EmailSettings) -> None:
     apply_alert_conf()
 
 
+def _escape_rainerscript_string(s: str) -> str:
+    """Escaping fuer RainerScript-String-Literale. Freitext und Hostnamen sind
+    Benutzereingaben und landen in einer von rsyslog als root ausgefuehrten
+    Config -- ohne Escaping waere Config-Injection moeglich."""
+    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+
+
+def _queue_action(template: str) -> str:
+    """rsyslog verschickt nicht selbst: die Meldung geht in die Warteschlange,
+    mail_digest.py bündelt und mailt."""
+    return (
+        f"    action(type=\"omfile\" file=\"{QUEUE_FILE.as_posix()}\" template=\"{template}\"\n"
+        f"           fileCreateMode=\"0660\")"
+    )
+
+
+def _host_condition(hosts: list[str]) -> str:
+    return "(" + " or ".join(
+        f'tolower($hostname) == "{_escape_rainerscript_string(h.lower())}"' for h in hosts
+    ) + ")"
+
+
+def _queue_template(name: str, extra: str = "") -> str:
+    """JSON-Zeile je Meldung."""
+    fields = [("time", "timereported", ' dateFormat="rfc3339"'), ("host", "hostname", ""),
+              ("severity", "syslogseverity-text", ""), ("program", "programname", ""), ("msg", "msg", "")]
+    if extra:
+        fields.append(("to", extra, ""))
+    lines = [f'  property(outname="{out}" name="{prop}"{opt} format="jsonf")' for out, prop, opt in fields]
+    return (f'template(name="{name}" type="list") {{\n  constant(value="{{")\n'
+            + '\n  constant(value=",")\n'.join(lines)
+            + '\n  constant(value="}\\n")\n}\n\n')
+
+
 def build_alert_conf(cfg: EmailSettings) -> str:
-    """rsyslog legt passende Meldungen nur in die Warteschlange; gebuendelt und
-    verschickt werden sie vom Backend (mail_digest.py), das auch erst beim Versand
-    die Empfaenger bestimmt. Die Datei haengt daher nicht von Benutzern ab."""
-    body = "    continue\n"
-    template = ""
+    """Die allgemeine Regel haengt nicht von Benutzern ab (Empfaenger bestimmt
+    mail_digest.py beim Versand), die persoenlichen Alarme schon."""
+    rules: list[str] = []
+    templates = ""
     if cfg.enabled and cfg.smtp_server:
-        template = (
-            'template(name="T_MANAGER_MAIL_QUEUE" type="list") {\n'
-            '  constant(value="{")\n'
-            '  property(outname="time" name="timereported" dateFormat="rfc3339" format="jsonf")\n'
-            '  constant(value=",")\n'
-            '  property(outname="host" name="hostname" format="jsonf")\n'
-            '  constant(value=",")\n'
-            '  property(outname="severity" name="syslogseverity-text" format="jsonf")\n'
-            '  constant(value=",")\n'
-            '  property(outname="program" name="programname" format="jsonf")\n'
-            '  constant(value=",")\n'
-            '  property(outname="msg" name="msg" format="jsonf")\n'
-            '  constant(value="}\\n")\n'
-            '}\n\n'
-        )
+        rules = [f"    if $syslogseverity <= {int(cfg.min_severity)} then {{\n"
+                 + _queue_action("T_MANAGER_MAIL_QUEUE") + "\n    }"] + _user_alert_rules()
+        templates = (_queue_template("T_MANAGER_MAIL_QUEUE")
+                     + _queue_template("T_USER_MAIL_QUEUE", "$.manager_to"))
+
+    body = "    continue\n"
+    if rules:
         # Verbindungsmeldungen der Clients (z. B. nach rsyslog-Neustart) nie mailen
         body = (
-            f"  if $syslogseverity <= {int(cfg.min_severity)} and not ($programname == \"rsyslogd\" and "
-            '($msg contains "omfwd" or $msg contains "cannot connect to")) then {\n'
-            f'    action(type="omfile" file="{QUEUE_FILE.as_posix()}" template="T_MANAGER_MAIL_QUEUE"\n'
-            '           fileCreateMode="0660")\n'
-            "  }\n"
+            '  if not ($programname == "rsyslogd" and ($msg contains "omfwd" '
+            'or $msg contains "cannot connect to")) then {\n'
+            + "\n\n".join(rules) + "\n  }\n"
         )
-    return f"{MANAGED_MARKER}\n\n" + template + 'ruleset(name="manager_alerts") {\n' + body + "}\n"
+
+    return f"{MANAGED_MARKER}\n\n" + templates + 'ruleset(name="manager_alerts") {\n' + body + "}\n"
+
+
+def _user_alert_rules() -> list[str]:
+    """Regeln aus den persoenlichen Alerts
+    aller User (user_alerts.json), pro User eigene Freitext-/Schweregrad-
+    Bedingungen je Host. Respektiert dabei die Host-Berechtigungen des Users
+    (get_user_effective_hosts) -- ein Alert fuer einen Host, den der User gar
+    nicht sehen darf, wird stillschweigend nicht generiert."""
+    from .groups import get_user_effective_hosts
+    from .user_alerts import get_all_user_alerts
+
+    per_address: dict[str, list[tuple[str, str]]] = {}   # email -> [(Kommentar, Bedingung)]
+    for username, alerts in get_all_user_alerts().items():
+        if not alerts:
+            continue
+        u = fake_users_db.get(username)
+        email_addr = (u or {}).get("email", "").strip()
+        if not email_addr or u.get("locked") or not u.get("mail_alerts", True):
+            continue
+        effective = get_user_effective_hosts(username)  # None=unrestricted, list=restricted
+
+        for a in alerts:
+            if a.hosts:
+                hosts = [h for h in a.hosts if effective is None or h in effective]
+            else:
+                hosts = [] if effective is None else effective
+            if effective is not None and a.hosts and not hosts:
+                continue  # keiner der gewuenschten Hosts ist fuer diesen User erlaubt
+
+            conditions: list[str] = []
+            kind_parts: list[str] = []
+            if hosts:
+                conditions.append(_host_condition(hosts))
+            if a.pattern:
+                conditions.append(f'$msg contains "{_escape_rainerscript_string(a.pattern)}"')
+                kind_parts.append(f'Text "{a.pattern}"')
+            if a.min_severity is not None:
+                conditions.append(f"$syslogseverity <= {int(a.min_severity)}")
+                kind_parts.append(f"ab {SEVERITY_LABELS.get(a.min_severity, a.min_severity)}")
+            if a.facility:
+                conditions.append(f'$syslogfacility-text == "{_escape_rainerscript_string(a.facility)}"')
+                kind_parts.append(f"Facility {a.facility}")
+            if a.program:
+                conditions.append(f'$programname contains "{_escape_rainerscript_string(a.program)}"')
+                kind_parts.append(f'Programm "{a.program}"')
+            if not conditions:
+                continue
+
+            condition = " and ".join(conditions)
+            kind  = " + ".join(kind_parts)
+            scope = ", ".join(hosts) if hosts else "alle Hosts"
+            comment = f"    # {email_addr}: {kind} @ {scope}".replace("\n", " ")
+
+            per_address.setdefault(email_addr, []).append((comment, condition))
+
+    rules: list[str] = []
+    for email_addr, entries in per_address.items():
+        comments = "\n".join(comment for comment, _ in entries)
+        condition = " or ".join(f"({c})" for _, c in entries)
+        rules.append(
+            f"{comments}\n"
+            f"    if {condition} then {{\n"
+            f"    set $.manager_to = \"{_escape_rainerscript_string(email_addr)}\";\n"
+            + _queue_action("T_USER_MAIL_QUEUE")
+            + "\n    }"
+        )
+
+    return rules
 
 
 def _check_alert_conf(content: str) -> None:

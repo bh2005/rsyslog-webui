@@ -15,6 +15,12 @@ def _to_user(u: UserRecord) -> User:
                 mail_alerts=u.get("mail_alerts", True))
 
 
+def _refresh_alerts() -> None:
+    # lazy import: settings imports from modules that import this one
+    from .settings import refresh_alerts
+    refresh_alerts()
+
+
 @router.get("", response_model=list[User])
 async def list_users(_: dict = Depends(require_role([UserRole.admin]))):
     return [_to_user(u) for u in fake_users_db.values()]
@@ -36,6 +42,7 @@ async def create_user(data: UserCreate, current_user: dict = Depends(require_rol
     }
     fake_users_db[data.username] = record
     log_action(current_user["username"], "user.create", f"username={data.username} role={data.role}")
+    _refresh_alerts()
     return _to_user(record)
 
 
@@ -53,6 +60,7 @@ async def update_own_profile(
     if data.email is not None:
         fake_users_db[username]["email"] = data.email
     log_action(username, "user.profile_update", f"email={data.email}")
+    _refresh_alerts()
     return _to_user(fake_users_db[username])
 
 
@@ -89,6 +97,7 @@ async def update_user(
     if data.mail_alerts is not None: changes.append(f"mail_alerts={data.mail_alerts}")
     log_action(current_user["username"], "user.update",
                f"username={username} " + " ".join(changes))
+    _refresh_alerts()
     return _to_user(u)
 
 
@@ -100,6 +109,7 @@ async def delete_user(username: str, current_user: dict = Depends(require_role([
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete your own account")
     del fake_users_db[username]
     log_action(current_user["username"], "user.delete", f"username={username}")
+    _refresh_alerts()
 
 
 @router.put("/me/password")

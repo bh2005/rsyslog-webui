@@ -434,6 +434,8 @@ Hinweise:
 - Eine Mail bekommt nur, wem ein Host ausdrücklich zugewiesen ist (direkt oder über eine Gruppe).
   Hosts ohne zuständigen Empfänger gehen an die Administratoren.
 - Je Benutzer lassen sich E-Mail-Alarme abschalten.
+- Jeder Benutzer kann unter *Mein Profil, Meine Alerts* eigene Filter anlegen (Freitext, Schweregrad,
+  Facility, Programm, Hosts). Admins verwalten sie unter *Alerts-Verwaltung*.
 - Meldungen werden je Host gesammelt: Eine Mail geht raus nach 50 Meldungen oder wenn die älteste
   30 Minuten wartet (beides unter Einstellungen, E-Mail-Alerts änderbar).
 - rsyslog schreibt dafür in `/var/spool/rsyslog/rsyslog-manager-mail.queue`, das Backend liest, leert

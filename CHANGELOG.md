@@ -23,6 +23,8 @@
 - E-mail alerts are sent as one digest per host: after 50 messages or 30 minutes, whichever comes first
   (both configurable, replaces the throttle that dropped follow-up messages). Messages are held back
   during a maintenance window and sent afterwards
+- Personal alerts per user (text, severity, facility, program, hosts) in the profile dialog, with an admin
+  overview; the profile dialog is wider and organised in tabs
 - Per-user switch for e-mail alerts; hosts without a responsible recipient are reported to the admins
 - Log analysis: save, update, rename, delete and reload up to 5 filters per user (stored server-side in
   `saved_filters.json`; `GET/PUT /users/me/filters`, `PATCH/DELETE /users/me/filters/{id}`)

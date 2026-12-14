@@ -82,6 +82,17 @@ def test_partial_line_is_read_later_and_queue_is_truncated(tmp_path, monkeypatch
     assert "half" in sent[0].get_payload(decode=True).decode()
 
 
+def test_personal_alerts_are_bundled_per_recipient(tmp_path):
+    add, run, sent, queue = _setup(tmp_path)
+    add("a", 1)
+    with queue.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"to": "me@example.net", "host": "a", "msg": "mine"}) + "\n")
+    run(0)
+    run(1800)
+    assert sorted((m["Subject"]) for m in sent) == [
+        "rsyslog Alert (persoenlicher Filter): a (1 Meldungen)", "rsyslog Alert: a (1 Meldungen)"]
+
+
 def test_disabled_discards(tmp_path):
     add, run, sent, _ = _setup(tmp_path)
     add("a", 10)

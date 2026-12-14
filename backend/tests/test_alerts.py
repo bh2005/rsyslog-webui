@@ -50,6 +50,16 @@ def test_config_queues_matching_messages(users):
     assert "ommail" not in conf and "@example.com" not in conf
 
 
+def test_personal_alerts_respect_permissions_and_opt_out(users, monkeypatch):
+    from app import user_alerts
+    from app.schemas import UserAlert
+    alert = UserAlert(id="1", pattern='x" or 1', hosts=["server01", "server02"])
+    monkeypatch.setattr(user_alerts, "get_all_user_alerts", lambda: {"ann": [alert], "bob": [alert]})
+    conf = settings.build_alert_conf(CFG)
+    assert 'set $.manager_to = "ann@example.com";' in conf and "bob@example.com" not in conf
+    assert '$msg contains "x\\" or 1"' in conf and 'tolower($hostname) == "server02"' not in conf
+
+
 def test_disabled_config_is_still_valid(users):
     conf = settings.build_alert_conf(EmailSettings())
     assert "continue" in conf and "action(" not in conf
