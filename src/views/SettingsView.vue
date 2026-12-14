@@ -265,7 +265,7 @@
     <!-- ══════════════════════════════════════════════════════════════════════ -->
     <div v-if="tab === 'email'" class="card">
       <div class="card-header">
-        <span>E-Mail-Alerts (ommail)</span>
+        <span>E-Mail-Alerts (Sammelmail je Host)</span>
         <label class="toggle-label">
           <input type="checkbox" v-model="email.enabled" :disabled="!canEdit" />
           <span class="toggle-track"><span class="toggle-thumb" /></span>
@@ -316,8 +316,13 @@
               </select>
             </div>
             <div class="form-group">
-              <label>Throttle (Sek.)</label>
-              <input class="input" type="number" v-model.number="email.throttle_interval" min="60"
+              <label>Sammelmail spätestens nach (Min.)</label>
+              <input class="input" type="number" v-model.number="email.bulk_interval_min" min="1" max="1440"
+                     :disabled="!canEdit || !email.enabled" />
+            </div>
+            <div class="form-group">
+              <label>… oder ab Meldungen je Host</label>
+              <input class="input" type="number" v-model.number="email.bulk_max_messages" min="1" max="1000"
                      :disabled="!canEdit || !email.enabled" />
             </div>
           </div>
@@ -548,7 +553,7 @@ async function saveRotation() {
 // ── Email ──────────────────────────────────────────────────────────────────
 const email = reactive({
   enabled: false, smtp_server: '', smtp_port: 25,
-  mail_from: '', min_severity: 4, throttle_interval: 300,
+  mail_from: '', min_severity: 4, bulk_interval_min: 30, bulk_max_messages: 50,
 });
 const alertUsers  = ref<AlertUser[]>([]);
 const savingEmail = ref(false);

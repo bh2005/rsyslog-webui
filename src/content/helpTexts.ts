@@ -176,7 +176,7 @@ export const helpTexts: Record<string, string> = {
 <p><b>Leer</b> = Benutzer sieht alle Hosts (kein Filter).<br>
 <b>Mit Hosts</b> = Benutzer sieht nur Logs und bekommt Alerts von diesen Hosts.</p>
 <h3>E-Mail-Adresse</h3>
-<p>Wird für Anomalie-Alerts und rsyslog-ommail-Regeln verwendet. Nur wirksam wenn E-Mail in den Einstellungen aktiviert ist.</p>
+<p>Wird für Anomalie-Alerts und Sammelmails verwendet. Nur wirksam wenn E-Mail in den Einstellungen aktiviert ist.</p>
 <hr>
 <p class="help-tip">💡 Den eigenen Admin-Account kann man nicht löschen oder degradieren. Passwort ändern über den Klick auf den eigenen Benutzernamen unten links.</p>
 `,
@@ -198,9 +198,9 @@ export const helpTexts: Record<string, string> = {
 → alice + bob sehen Logs von linux-srv01 + linux-srv02
 → E-Mail-Alerts für diese Hosts gehen an alice + bob</pre>
 <h3>Alert-Empfänger</h3>
-<p>Anomalie-Emails gehen an alle Benutzer (mit E-Mail-Adresse), die einen Host direkt oder via Gruppe zugewiesen haben. Unrestricted-Benutzer erhalten alle Alerts.</p>
+<p>Alarme gehen an alle Benutzer (mit E-Mail-Adresse), denen ein Host direkt oder via Gruppe zugewiesen ist. Hosts ohne zuständigen Empfänger gehen an die Admins.</p>
 <hr>
-<p class="help-tip">💡 Nach Gruppen-Änderungen in den Einstellungen <b>"E-Mail-Konfiguration neu generieren"</b> ausführen um die ommail-Regeln zu aktualisieren.</p>
+<p class="help-tip">💡 Die Empfänger werden beim Versand ermittelt – Änderungen an Benutzern und Gruppen wirken sofort.</p>
 `,
 
   '/settings': `
@@ -212,7 +212,8 @@ export const helpTexts: Record<string, string> = {
 <h3>Log-Weiterleitung</h3>
 <p>Schreibt <code>/etc/rsyslog.d/99-forwarding.conf</code>. TCP (<code>@@</code>) oder UDP (<code>@</code>). Leer lassen = keine Weiterleitung.</p>
 <h3>E-Mail-Alerts</h3>
-<p>SMTP-Einstellungen für rsyslog ommail. Empfänger werden automatisch aus den Benutzer- und Gruppen-Zuweisungen abgeleitet. Nach Änderungen <b>E-Mail-Konfiguration neu generieren</b> klicken.</p>
+<p>Meldungen werden <b>je Host gesammelt</b>. Eine Sammelmail geht raus, sobald die eingestellte Anzahl (Standard 50) erreicht ist oder die älteste Meldung die eingestellte Zeit (Standard 30 Min.) wartet. Empfänger ergeben sich aus den Benutzer- und Gruppen-Zuweisungen. Während eines Wartungsfensters wird gesammelt und danach verschickt (höchstens 1000 Meldungen je Host).</p>
+<p>Beim Aktivieren, Deaktivieren oder Ändern der Severity wird rsyslog automatisch neu gestartet.</p>
 <h3>Wartungsfenster</h3>
 <ul>
   <li><b>Manuelle Pause</b> – Alerts für X Stunden pausieren (z.B. während Reboot)</li>

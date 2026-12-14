@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Upgrade note
+- Restart the backend after updating; it rewrites `05-manager-alerts.conf` and restarts rsyslog
 - Add `call manager_alerts` to your receiving ruleset and allow `systemctl restart rsyslog` in sudoers
   (see the manual, "E-Mail-Alarme einbinden")
 
@@ -14,11 +15,14 @@
 
 ### Fixed
 - Alert rules never matched remote messages because they were generated outside the receiving ruleset
-- Mail actions had no queue, so an unresponsive mail server could stall log reception
+- Mail was sent from within rsyslog, so an unresponsive mail server could stall log reception
 - "Neu generieren" in the e-mail settings now saves the form first
 - Dialogs were see-through because of an undefined CSS variable
 
 ### Added
+- E-mail alerts are sent as one digest per host: after 50 messages or 30 minutes, whichever comes first
+  (both configurable, replaces the throttle that dropped follow-up messages). Messages are held back
+  during a maintenance window and sent afterwards
 - Per-user switch for e-mail alerts; hosts without a responsible recipient are reported to the admins
 - Log analysis: save, update, rename, delete and reload up to 5 filters per user (stored server-side in
   `saved_filters.json`; `GET/PUT /users/me/filters`, `PATCH/DELETE /users/me/filters/{id}`)

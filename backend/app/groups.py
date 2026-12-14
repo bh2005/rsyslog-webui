@@ -105,12 +105,6 @@ def collect_fallback_recipients() -> list[str]:
     return sorted(emails.values())
 
 
-def _refresh_alerts() -> None:
-    # Lazy Import, settings.py importiert umgekehrt aus diesem Modul
-    from .settings import refresh_alerts
-    refresh_alerts()
-
-
 # ── CRUD endpoints ────────────────────────────────────────────────────────────
 
 @router.get("", response_model=list[Group])
@@ -131,7 +125,6 @@ async def create_group(
     groups[data.name] = g
     _save_groups(groups)
     log_action(current_user["username"], "group.create", data.name)
-    _refresh_alerts()
     return g
 
 
@@ -155,7 +148,6 @@ async def update_group(
     _save_groups(groups)
     log_action(current_user["username"], "group.update",
                f"name={name} members={len(g.members)} hosts={len(g.hosts)}")
-    _refresh_alerts()
     return g
 
 
@@ -170,4 +162,3 @@ async def delete_group(
     del groups[name]
     _save_groups(groups)
     log_action(current_user["username"], "group.delete", name)
-    _refresh_alerts()

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from .audit import log_action
 from .deps import get_current_user, require_role
+from .mail_digest import QUEUE_FILE
 from .models import UserRole, fake_users_db
 from .schemas import (EmailSettings, ForwardingSettings, Host,
                       MaintenanceSettings, MaintenanceWindow, RotationSettings)
@@ -168,90 +169,37 @@ def _write_email(cfg: EmailSettings) -> None:
     apply_alert_conf()
 
 
-def _escape_rainerscript_string(s: str) -> str:
-    """Escape a value for a RainerScript string literal. Host names and addresses come
-    from user input and end up in a config file that rsyslog executes as root."""
-    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
-
-
-def _mail_action(cfg: EmailSettings, email_addr: str, subject_template: str, body_template: str) -> str:
-    """ommail-Action mit eigener Queue: ein haengender Mailserver darf den
-    Logempfang nie blockieren."""
-    esc = _escape_rainerscript_string
-    return (
-        f"    action(type=\"ommail\"\n"
-        f"           server=\"{esc(cfg.smtp_server)}\"\n"
-        f"           port=\"{cfg.smtp_port}\"\n"
-        f"           mailfrom=\"{esc(cfg.mail_from)}\"\n"
-        f"           mailto=\"{esc(email_addr)}\"\n"
-        f"           subject.template=\"{subject_template}\"\n"
-        f"           template=\"{body_template}\"\n"
-        f"           action.execOnlyOnceEveryInterval=\"{cfg.throttle_interval}\"\n"
-        f"           queue.type=\"LinkedList\"\n"
-        f"           queue.size=\"2000\"\n"
-        f"           queue.timeoutEnqueue=\"0\"\n"
-        f"           queue.workerThreads=\"1\"\n"
-        f"           action.resumeRetryCount=\"3\"\n"
-        f"           action.resumeInterval=\"60\")"
-    )
-
-
-def _host_condition(hosts: list[str]) -> str:
-    return "(" + " or ".join(
-        f'tolower($hostname) == "{_escape_rainerscript_string(h.lower())}"' for h in hosts
-    ) + ")"
-
-
-def _severity_rules(cfg: EmailSettings) -> list[str]:
-    """Eine Regel je Empfaenger fuer die ihm zugewiesenen Hosts, dazu der
-    Admin-Fallback fuer alle Hosts ohne zustaendigen Empfaenger."""
-    from .groups import collect_email_recipients, collect_fallback_recipients
-    rules: list[str] = []
-    recipients = collect_email_recipients()  # [(email, hosts)]
-    for email_addr, hosts in recipients:
-        rules.append(
-            f"    # {email_addr}: {', '.join(hosts)}\n"
-            f"    if {_host_condition(hosts)} and $syslogseverity <= {int(cfg.min_severity)} then {{\n"
-            + _mail_action(cfg, email_addr, "T_MANAGER_ALERT_SUBJECT", "T_MANAGER_ALERT_BODY")
-            + "\n    }"
-        )
-
-    covered = sorted({h for _, hosts in recipients for h in hosts})
-    unassigned = f"not {_host_condition(covered)} and " if covered else ""
-    for email_addr in collect_fallback_recipients():
-        rules.append(
-            f"    # Fallback an Admin {email_addr}: Hosts ohne zustaendigen Empfaenger\n"
-            f"    if {unassigned}$syslogseverity <= {int(cfg.min_severity)} then {{\n"
-            + _mail_action(cfg, email_addr, "T_MANAGER_ALERT_SUBJECT", "T_MANAGER_ALERT_BODY")
-            + "\n    }"
-        )
-    return rules
-
-
 def build_alert_conf(cfg: EmailSettings) -> str:
-    rules: list[str] = []
-    if cfg.enabled and cfg.smtp_server:
-        rules = _severity_rules(cfg)
-
+    """rsyslog legt passende Meldungen nur in die Warteschlange; gebuendelt und
+    verschickt werden sie vom Backend (mail_digest.py), das auch erst beim Versand
+    die Empfaenger bestimmt. Die Datei haengt daher nicht von Benutzern ab."""
     body = "    continue\n"
-    if rules:
+    template = ""
+    if cfg.enabled and cfg.smtp_server:
+        template = (
+            'template(name="T_MANAGER_MAIL_QUEUE" type="list") {\n'
+            '  constant(value="{")\n'
+            '  property(outname="time" name="timereported" dateFormat="rfc3339" format="jsonf")\n'
+            '  constant(value=",")\n'
+            '  property(outname="host" name="hostname" format="jsonf")\n'
+            '  constant(value=",")\n'
+            '  property(outname="severity" name="syslogseverity-text" format="jsonf")\n'
+            '  constant(value=",")\n'
+            '  property(outname="program" name="programname" format="jsonf")\n'
+            '  constant(value=",")\n'
+            '  property(outname="msg" name="msg" format="jsonf")\n'
+            '  constant(value="}\\n")\n'
+            '}\n\n'
+        )
         # Verbindungsmeldungen der Clients (z. B. nach rsyslog-Neustart) nie mailen
         body = (
-            '  if not ($programname == "rsyslogd" and ($msg contains "omfwd" '
-            'or $msg contains "cannot connect to")) then {\n'
-            + "\n\n".join(rules) + "\n  }\n"
+            f"  if $syslogseverity <= {int(cfg.min_severity)} and not ($programname == \"rsyslogd\" and "
+            '($msg contains "omfwd" or $msg contains "cannot connect to")) then {\n'
+            f'    action(type="omfile" file="{QUEUE_FILE.as_posix()}" template="T_MANAGER_MAIL_QUEUE"\n'
+            '           fileCreateMode="0660")\n'
+            "  }\n"
         )
-
-    return (
-        f"{MANAGED_MARKER}\n\n"
-        'module(load="ommail")\n\n'
-        'template(name="T_MANAGER_ALERT_SUBJECT" type="string"\n'
-        '  string="rsyslog Alert [%syslogseverity-text%]: %hostname%")\n\n'
-        'template(name="T_MANAGER_ALERT_BODY" type="string"\n'
-        '  string="Alert from %hostname% (%fromhost-ip%)\\n'
-        'Severity:  %syslogseverity-text%\\nProgram:   %programname%\\nMessage:   %msg%\\n")\n\n'
-        'ruleset(name="manager_alerts") {\n' + body + "}\n"
-    )
+    return f"{MANAGED_MARKER}\n\n" + template + 'ruleset(name="manager_alerts") {\n' + body + "}\n"
 
 
 def _check_alert_conf(content: str) -> None:
@@ -300,8 +248,8 @@ def apply_alert_conf() -> bool:
 
 
 def refresh_alerts() -> None:
-    """Nach Aenderungen an Benutzern/Gruppen aufrufen. Fehler werden nur
-    protokolliert, damit die eigentliche Aenderung nicht scheitert."""
+    """Beim Start aufrufen: bringt die Alarm-Config auf den aktuellen Stand.
+    Fehler werden nur protokolliert."""
     try:
         apply_alert_conf()
     except Exception:

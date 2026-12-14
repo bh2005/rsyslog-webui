@@ -8,6 +8,7 @@ from .audit import router as audit_router
 from .auth import router as auth_router
 from .groups import router as groups_router
 from .log_buffer import install as install_log_buffer
+from .mail_digest import start as start_mail_digest
 from .manuals import router as manuals_router
 from .stats import router as stats_router
 from .config import settings
@@ -15,7 +16,7 @@ from .exceptions import register_exception_handlers
 from .models import fake_users_db
 from .rsyslog import router as rsyslog_router
 from .security import hash_password
-from .settings import router as settings_router
+from .settings import refresh_alerts, router as settings_router
 from .syslogs import router as syslogs_router
 from .saved_filters import router as saved_filters_router
 from .users import router as users_router
@@ -56,6 +57,8 @@ async def startup_event() -> None:
     # file scans can overload the CPU and starve even trivial requests (login). The limit is
     # configurable via WORKER_THREADS (default 8).
     anyio.to_thread.current_default_thread_limiter().total_tokens = int(os.environ.get("WORKER_THREADS", "8"))
+    refresh_alerts()
+    start_mail_digest()
     logger.info("rsyslog-manager-api started (version: %s)", settings.app_name)
 
 

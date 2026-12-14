@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Literal
 
 
@@ -74,7 +74,8 @@ class EmailSettings(BaseModel):
     smtp_port: int = 25
     mail_from: str = ""
     min_severity: int = 4  # 0=emerg, 1=alert, 2=crit, 3=err, 4=warning, 5=notice, 6=info
-    throttle_interval: int = 300  # seconds between repeated alerts
+    bulk_interval_min: int = Field(30, ge=1, le=1440)    # send a host's digest after N minutes ...
+    bulk_max_messages: int = Field(50, ge=1, le=1000)    # ... or N messages, whichever comes first
     # Recipients derived from user.email + user.hosts assignments
 
 

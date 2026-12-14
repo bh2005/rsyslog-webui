@@ -434,6 +434,17 @@ Hinweise:
 - Eine Mail bekommt nur, wem ein Host ausdrücklich zugewiesen ist (direkt oder über eine Gruppe).
   Hosts ohne zuständigen Empfänger gehen an die Administratoren.
 - Je Benutzer lassen sich E-Mail-Alarme abschalten.
+- Meldungen werden je Host gesammelt: Eine Mail geht raus nach 50 Meldungen oder wenn die älteste
+  30 Minuten wartet (beides unter Einstellungen, E-Mail-Alerts änderbar).
+- rsyslog schreibt dafür in `/var/spool/rsyslog/rsyslog-manager-mail.queue`, das Backend liest, leert
+  und verschickt. Das Backend darf nur mit einem Worker-Prozess laufen.
+- Läuft das Backend nicht als root, braucht sein Benutzer Schreibrechte auf die Warteschlange:
+
+```bash
+sudo mkdir -p /var/spool/rsyslog
+sudo setfacl -m u:rsyslog-manager:rwx /var/spool/rsyslog
+sudo setfacl -d -m u:rsyslog-manager:rw /var/spool/rsyslog
+```
 
 ---
 

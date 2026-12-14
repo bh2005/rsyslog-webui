@@ -43,12 +43,11 @@ def test_unassigned_hosts_go_to_admins(users):
     assert groups.get_alert_recipients_for_host("server99") == ["boss@example.com"]
 
 
-def test_config_contains_ruleset_queue_and_fallback(users):
+def test_config_queues_matching_messages(users):
     conf = settings.build_alert_conf(CFG)
     assert 'ruleset(name="manager_alerts")' in conf
-    assert 'queue.type="LinkedList"' in conf
-    assert 'mailto="boss@example.com"' in conf
-    assert "bob@example.com" not in conf
+    assert 'action(type="omfile"' in conf and "$syslogseverity <= 3" in conf
+    assert "ommail" not in conf and "@example.com" not in conf
 
 
 def test_disabled_config_is_still_valid(users):
