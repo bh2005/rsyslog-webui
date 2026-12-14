@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Upgrade note
 - Restart the backend after updating; it rewrites `05-manager-alerts.conf` and restarts rsyslog. rsyslog no
   longer sends mail itself, so the backend must be running (one worker process only) for alerts to go out
