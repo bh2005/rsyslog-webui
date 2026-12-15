@@ -3,7 +3,7 @@
     <div class="page-header">
       <div class="page-header-title">
         <h1>Einstellungen</h1>
-        <p>Hosts, Log-Weiterleitung, E-Mail-Alerts und Wartungsfenster</p>
+        <p>Hosts, Log-Weiterleitung, Archivierung, Wartungsfenster, Zertifikat und LDAP</p>
       </div>
     </div>
 
@@ -31,13 +31,6 @@
           <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.51"/>
         </svg>
         Archivierung
-      </button>
-      <button :class="['tab-btn', { active: tab === 'email' }]"       @click="tab = 'email'">
-        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
-          <polyline points="22,6 12,13 2,6"/>
-        </svg>
-        E-Mail-Alerts
       </button>
       <button :class="['tab-btn', { active: tab === 'maintenance' }]" @click="tab = 'maintenance'">
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -261,127 +254,6 @@
     </div>
 
     <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- TAB: E-Mail-Alerts                                                    -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <div v-if="tab === 'email'" class="card">
-      <div class="card-header">
-        <span>E-Mail-Alerts (Sammelmail je Host)</span>
-        <label class="toggle-label">
-          <input type="checkbox" v-model="email.enabled" :disabled="!canEdit" />
-          <span class="toggle-track"><span class="toggle-thumb" /></span>
-          <span class="toggle-text">{{ email.enabled ? 'Aktiv' : 'Deaktiviert' }}</span>
-        </label>
-      </div>
-      <div class="card-body">
-        <div class="alert alert-info mb-3">
-          <svg style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;flex-shrink:0;" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
-            <line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-          Empfänger und Host-Filter werden aus der
-          <router-link to="/users" style="color:var(--ks-700);font-weight:600;">Benutzerverwaltung</router-link>
-          abgeleitet.
-        </div>
-
-        <div :class="{ 'settings-disabled': !email.enabled }">
-          <div class="settings-grid mb-3">
-            <div class="form-group" style="flex:2">
-              <label>SMTP-Server</label>
-              <input class="input" v-model="email.smtp_server" placeholder="mail-gw.dmz.example.net"
-                     :disabled="!canEdit || !email.enabled" />
-            </div>
-            <div class="form-group">
-              <label>SMTP-Port</label>
-              <input class="input" type="number" v-model.number="email.smtp_port"
-                     :disabled="!canEdit || !email.enabled" />
-            </div>
-          </div>
-          <div class="settings-grid mb-3">
-            <div class="form-group">
-              <label>Absender (From)</label>
-              <input class="input" type="email" v-model="email.mail_from" placeholder="syslog@example.net"
-                     :disabled="!canEdit || !email.enabled" />
-            </div>
-            <div class="form-group">
-              <label>Min. Schweregrad</label>
-              <select class="input" v-model.number="email.min_severity"
-                      :disabled="!canEdit || !email.enabled">
-                <option :value="0">0 — emerg</option>
-                <option :value="1">1 — alert</option>
-                <option :value="2">2 — crit</option>
-                <option :value="3">3 — err</option>
-                <option :value="4">4 — warning</option>
-                <option :value="5">5 — notice</option>
-                <option :value="6">6 — info</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Sammelmail spätestens nach (Min.)</label>
-              <input class="input" type="number" v-model.number="email.bulk_interval_min" min="1" max="1440"
-                     :disabled="!canEdit || !email.enabled" />
-            </div>
-            <div class="form-group">
-              <label>… oder ab Meldungen je Host</label>
-              <input class="input" type="number" v-model.number="email.bulk_max_messages" min="1" max="1000"
-                     :disabled="!canEdit || !email.enabled" />
-            </div>
-          </div>
-
-          <div class="mb-3">
-            <div class="section-label mb-2">Ausnahmen (nie per E-Mail melden)</div>
-            <div class="text-muted text-sm mb-2">
-              Eine Meldung wird nicht gemailt, wenn sie auf <b>alle</b> ausgefüllten Felder einer Zeile passt
-              (Programm und Host exakt, Text als Teilstring). Gilt für die Sammelmails und die persönlichen Alarme.
-            </div>
-            <div v-for="(x, i) in email.exclusions" :key="i" class="alert-rule-row" style="gap:6px;flex-wrap:wrap;">
-              <input class="input" style="width:110px" v-model="x.program" placeholder="Programm (aide)"
-                     :disabled="!canEdit || !email.enabled" />
-              <input class="input" style="width:150px" v-model="x.host" placeholder="Host (optional)"
-                     :disabled="!canEdit || !email.enabled" />
-              <input class="input" style="flex:1;min-width:200px" v-model="x.contains" placeholder="Text enthält …"
-                     :disabled="!canEdit || !email.enabled" />
-              <input class="input" style="width:170px" v-model="x.comment" placeholder="Kommentar"
-                     :disabled="!canEdit || !email.enabled" />
-              <button class="btn btn-ghost btn-sm" @click="email.exclusions.splice(i, 1)"
-                      :disabled="!canEdit || !email.enabled" title="Entfernen">✕</button>
-            </div>
-            <button class="btn btn-ghost btn-sm mt-2" @click="email.exclusions.push({ program: '', host: '', contains: '', comment: '' })"
-                    :disabled="!canEdit || !email.enabled">+ Ausnahme hinzufügen</button>
-          </div>
-
-          <div v-if="email.enabled && alertUsers.length > 0" class="mb-3">
-            <div class="section-label mb-2">Aktive Alert-Regeln</div>
-            <div class="alert-rules">
-              <div v-for="u in alertUsers" :key="u.username" class="alert-rule-row">
-                <span class="badge badge-blue font-mono">{{ u.username }}</span>
-                <svg style="width:14px;height:14px;stroke:var(--text-muted);fill:none;stroke-width:2;flex-shrink:0;" viewBox="0 0 24 24">
-                  <path d="M5 12h14M12 5l7 7-7 7"/>
-                </svg>
-                <span class="text-muted" style="font-size:12px;">{{ u.email }}</span>
-                <span class="text-muted" style="font-size:11px;margin-left:4px;">
-                  {{ u.hosts.length ? `(${u.hosts.join(', ')})` : '(alle Hosts)' }}
-                </span>
-              </div>
-            </div>
-          </div>
-          <div v-else-if="email.enabled" class="text-muted text-sm mb-3">
-            Keine Benutzer mit E-Mail-Adresse.
-            <router-link to="/users" style="color:var(--ks-500);">Jetzt konfigurieren →</router-link>
-          </div>
-        </div>
-
-        <div class="action-row">
-          <button class="btn btn-primary btn-sm" @click="saveEmail" :disabled="!canEdit || savingEmail">
-            {{ savingEmail ? 'Speichert …' : 'Speichern' }}
-          </button>
-          <button class="btn btn-ghost btn-sm" @click="regenerateEmail" :disabled="!canEdit">
-            Neu generieren
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
     <!-- TAB: Wartungsfenster                                                  -->
     <!-- ══════════════════════════════════════════════════════════════════════ -->
     <div v-if="tab === 'maintenance'" class="card">
@@ -452,17 +324,21 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { apiClient } from '../api';
 
 interface HostEntry  { name: string; display_name: string; ip: string; }
-interface AlertUser  { username: string; email: string; hosts: string[]; }
 interface MaintWindow { name: string; start: string; end: string; days: number[]; }
 
 const auth    = useAuthStore();
 const canEdit = computed(() => auth.isAdmin || auth.isOperator);
 
-const tab     = ref<'hosts' | 'forwarding' | 'rotation' | 'email' | 'maintenance'>('hosts');
+const tab     = ref<'hosts' | 'forwarding' | 'rotation' | 'maintenance'>('hosts');
+const route = useRoute();
+const router = useRouter();
+// E-Mail-Alerts sind in die Alerts-Verwaltung umgezogen (alter Direktlink)
+if (route.query.tab === 'email') router.replace({ path: '/user-alerts', query: { tab: 'versand' } });
 const message = ref('');
 const msgType = ref<'success' | 'error'>('success');
 
@@ -572,35 +448,6 @@ async function saveRotation() {
   finally { savingRotation.value = false; }
 }
 
-// ── Email ──────────────────────────────────────────────────────────────────
-const email = reactive({
-  enabled: false, smtp_server: '', smtp_port: 25,
-  mail_from: '', min_severity: 4, bulk_interval_min: 30, bulk_max_messages: 50,
-  exclusions: [] as { program: string; host: string; contains: string; comment: string }[],
-});
-const alertUsers  = ref<AlertUser[]>([]);
-const savingEmail = ref(false);
-
-async function saveEmail() {
-  savingEmail.value = true;
-  try {
-    await apiClient.put('/settings/email', { ...email });
-    flash('E-Mail-Einstellungen gespeichert.');
-  } catch (e: any) { flash(e.response?.data?.detail ?? 'Fehler.', 'error'); }
-  finally { savingEmail.value = false; }
-}
-
-async function regenerateEmail() {
-  // Erst speichern, sonst wird die Konfiguration aus dem alten Stand erzeugt
-  savingEmail.value = true;
-  try {
-    await apiClient.put('/settings/email', { ...email });
-    await apiClient.post('/settings/email/regenerate');
-    flash('E-Mail-Einstellungen gespeichert und Konfiguration neu generiert.');
-  } catch (e: any) { flash(e.response?.data?.detail ?? 'Fehler.', 'error'); }
-  finally { savingEmail.value = false; }
-}
-
 // ── Maintenance ────────────────────────────────────────────────────────────
 const maint = reactive<{ enabled: boolean; windows: MaintWindow[]; pause_until: string | null }>({
   enabled: false, windows: [], pause_until: null,
@@ -653,18 +500,14 @@ async function resumeAlerts() {
 // ── Load all ───────────────────────────────────────────────────────────────
 async function loadAll() {
   try {
-    const [h, f, e, u, r, m] = await Promise.all([
+    const [h, f, r, m, l] = await Promise.all([
       apiClient.get('/settings/hosts'),
       apiClient.get('/settings/forwarding'),
-      apiClient.get('/settings/email'),
-      apiClient.get('/users'),
       apiClient.get('/settings/rotation'),
       apiClient.get('/settings/maintenance'),
     ]);
     hosts.value = h.data;
     Object.assign(fwd, f.data);
-    Object.assign(email, { exclusions: [], ...e.data });
-    alertUsers.value = (u.data as AlertUser[]).filter(u => u.email);
     Object.assign(rotation, r.data);
     Object.assign(maint, m.data);
     await loadTemplate();
@@ -682,12 +525,14 @@ onMounted(loadAll);
   border-bottom: 2px solid var(--border);
   margin-bottom: 20px;
   overflow-x: auto;
+  overflow-y: hidden;
+  padding-top: 4px;
 }
 .tab-btn {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 9px 16px;
+  padding: 12px 18px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;

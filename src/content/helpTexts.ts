@@ -212,24 +212,28 @@ export const helpTexts: Record<string, string> = {
 <h3>Log-Weiterleitung</h3>
 <p>Schreibt <code>/etc/rsyslog.d/99-forwarding.conf</code>. TCP (<code>@@</code>) oder UDP (<code>@</code>). Leer lassen = keine Weiterleitung.</p>
 <h3>E-Mail-Alerts</h3>
-<p>Meldungen werden <b>je Host gesammelt</b>. Eine Sammelmail geht raus, sobald die eingestellte Anzahl (Standard 50) erreicht ist oder die älteste Meldung die eingestellte Zeit (Standard 30 Min.) wartet. Das gilt auch für persönliche Alerts. Empfänger ergeben sich aus den Benutzer- und Gruppen-Zuweisungen. Während eines Wartungsfensters wird gesammelt und danach verschickt (höchstens 1000 Meldungen je Host).</p>
-<p>Beim Aktivieren, Deaktivieren oder Ändern der Severity wird rsyslog automatisch neu gestartet.</p>
+<p>Sind in die <b>Alerts-Verwaltung</b> umgezogen (Tabs <i>E-Mail-Versand</i> und <i>Ausnahmen</i>).</p>
 <h3>Wartungsfenster</h3>
 <ul>
   <li><b>Manuelle Pause</b> – Alerts für X Stunden pausieren (z.B. während Reboot)</li>
   <li><b>Zeitfenster</b> – Wiederkehrende Fenster (z.B. Mo–Fr 22:00–06:00)</li>
 </ul>
 <hr>
-<h3>Ausnahmen bei E-Mail-Alarmen</h3>
-<p>Im Tab E-Mail lassen sich Meldungen von der Mail ausnehmen (z. B. Programm <code>aide</code> mit Text <code>Failed sending audit message</code>). Eine Zeile greift nur, wenn alle ausgefüllten Felder passen. Die Meldungen werden weiterhin gespeichert, nur nicht gemailt.</p>
 <p class="help-tip">💡 Managed-Dateien (forwarding, email-alerts) werden vom System automatisch überschrieben. Nicht manuell editieren.</p>
 `,
 
   '/user-alerts': `
 <h2>Alerts-Verwaltung</h2>
+<h3>Persönliche Alerts</h3>
 <p>Persönliche Alerts aller Benutzer ansehen, anlegen und löschen. Jeder Benutzer pflegt seine eigenen unter <b>Mein Profil → Meine Alerts</b>.</p>
 <p>Ein Alert filtert nach Freitext, Mindest-Schweregrad, Facility und/oder Programm, optional auf bestimmte Hosts. Alle gesetzten Bedingungen müssen zutreffen. Die Treffer kommen als Sammelmail je Host.</p>
-<p class="help-tip">💡 Voraussetzung: E-Mail-Alerts sind aktiviert, der Benutzer hat eine E-Mail-Adresse und E-Mail-Alarme sind für ihn eingeschaltet.</p>
+<h3>E-Mail-Versand</h3>
+<p>Meldungen werden <b>je Host gesammelt</b>. Eine Sammelmail geht raus, sobald die eingestellte Anzahl (Standard 50) erreicht ist oder die älteste Meldung die eingestellte Zeit (Standard 30 Min.) wartet. Das gilt auch für persönliche Alerts. Empfänger ergeben sich aus den Benutzer- und Gruppen-Zuweisungen. Während eines Wartungsfensters wird gesammelt und danach verschickt (höchstens 1000 Meldungen je Host).</p>
+<p>Beim Aktivieren, Deaktivieren oder Ändern der Severity wird rsyslog automatisch neu gestartet.</p>
+<h3>Ausnahmen</h3>
+<p>Meldungen, die auf <b>alle</b> ausgefüllten Felder einer Zeile passen (Programm und Host exakt, Text als Teilstring), werden nie gemailt, weder in Sammelmails noch in persönlichen Alarmen (z. B. Programm <code>aide</code> mit Text <code>Failed sending audit message</code>). Gespeichert werden sie weiterhin in den Logdateien.</p>
+<hr>
+<p class="help-tip">💡 Die Datei <code>05-manager-alerts.conf</code> wird daraus erzeugt und überschrieben. Nicht manuell editieren.</p>
 `,
 
   '/audit': `

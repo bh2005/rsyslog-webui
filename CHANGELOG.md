@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 ### Added
-- Exceptions for e-mail alerts (Settings > E-Mail): messages matching program / host / text are never mailed,
+- E-mail settings moved from Settings to the Alerts page, split into tabs (personal alerts, e-mail delivery, exceptions)
+- Exceptions for e-mail alerts (Alerts > Exceptions): messages matching program / host / text are never mailed,
   neither in digests nor in personal alerts (e.g. noisy scanner or container messages)
 
 ## [0.2.0] - 2026-12-14

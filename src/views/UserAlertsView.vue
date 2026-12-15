@@ -3,14 +3,20 @@
     <div class="page-header">
       <div class="page-header-title">
         <h1>Alerts-Verwaltung</h1>
-        <p>Persönliche Freitext-/Schweregrad-Alerts aller Benutzer einsehen und verwalten</p>
+        <p>Persönliche Alerts, E-Mail-Versand und Ausnahmen</p>
       </div>
-      <button class="btn btn-primary btn-sm" @click="openCreate">+ Neuer Alert</button>
+      <button v-if="tab === 'alerts'" class="btn btn-primary btn-sm" @click="openCreate">+ Neuer Alert</button>
     </div>
 
     <div v-if="message" :class="['alert', msgType === 'error' ? 'alert-error' : 'alert-success']">{{ message }}</div>
 
-    <div class="card">
+    <div class="tab-bar">
+      <button :class="['tab-btn', { active: tab === 'alerts' }]" @click="tab = 'alerts'">Persönliche Alerts ({{ alerts.length }})</button>
+      <button :class="['tab-btn', { active: tab === 'versand' }]" @click="tab = 'versand'">E-Mail-Versand</button>
+      <button :class="['tab-btn', { active: tab === 'ausnahmen' }]" @click="tab = 'ausnahmen'">Ausnahmen ({{ email.exclusions.length }})</button>
+    </div>
+
+    <div v-if="tab === 'alerts'" class="card">
       <div class="card-header">Alerts ({{ alerts.length }})</div>
 
       <table class="data-table" v-if="alerts.length">
@@ -43,6 +49,140 @@
       </table>
       <div v-else class="card-body text-muted" style="padding:32px;text-align:center;font-size:13px;">
         Noch keine persönlichen Alerts eingerichtet.
+      </div>
+    </div>
+
+    <div v-if="tab === 'versand'" class="card">
+      <div class="card-header">
+        <span>E-Mail-Versand (Sammelmail je Host)</span>
+        <label class="toggle-label">
+          <input type="checkbox" v-model="email.enabled" />
+          <span class="toggle-track"><span class="toggle-thumb" /></span>
+          <span class="toggle-text">{{ email.enabled ? 'Aktiv' : 'Deaktiviert' }}</span>
+        </label>
+      </div>
+      <div class="card-body">
+        <div class="alert alert-info mb-3">
+          <svg style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;flex-shrink:0;" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          Empfänger und Host-Filter werden aus der
+          <router-link to="/users" style="color:var(--ks-700);font-weight:600;">Benutzerverwaltung</router-link>
+          abgeleitet.
+        </div>
+
+        <div :class="{ 'settings-disabled': !email.enabled }">
+          <div class="settings-grid mb-3">
+            <div class="form-group" style="flex:2">
+              <label>SMTP-Server</label>
+              <input class="input" v-model="email.smtp_server" placeholder="mail-gw.dmz.example.net"
+                     :disabled="!email.enabled" />
+            </div>
+            <div class="form-group">
+              <label>SMTP-Port</label>
+              <input class="input" type="number" v-model.number="email.smtp_port"
+                     :disabled="!email.enabled" />
+            </div>
+          </div>
+          <div class="settings-grid mb-3">
+            <div class="form-group">
+              <label>Absender (From)</label>
+              <input class="input" type="email" v-model="email.mail_from" placeholder="syslog@example.net"
+                     :disabled="!email.enabled" />
+            </div>
+            <div class="form-group">
+              <label>Min. Schweregrad</label>
+              <select class="input" v-model.number="email.min_severity"
+                      :disabled="!email.enabled">
+                <option :value="0">0 — emerg</option>
+                <option :value="1">1 — alert</option>
+                <option :value="2">2 — crit</option>
+                <option :value="3">3 — err</option>
+                <option :value="4">4 — warning</option>
+                <option :value="5">5 — notice</option>
+                <option :value="6">6 — info</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Sammelmail spätestens nach (Min.)</label>
+              <input class="input" type="number" v-model.number="email.bulk_interval_min" min="1" max="1440"
+                     :disabled="!email.enabled" />
+            </div>
+            <div class="form-group">
+              <label>… oder ab Meldungen je Host</label>
+              <input class="input" type="number" v-model.number="email.bulk_max_messages" min="1" max="1000"
+                     :disabled="!email.enabled" />
+            </div>
+          </div>
+
+          <div v-if="email.enabled && alertUsers.length > 0" class="mb-3">
+            <div class="section-label mb-2">Aktive Alert-Regeln</div>
+            <div class="alert-rules">
+              <div v-for="u in alertUsers" :key="u.username" class="alert-rule-row">
+                <span class="badge badge-blue font-mono">{{ u.username }}</span>
+                <svg style="width:14px;height:14px;stroke:var(--text-muted);fill:none;stroke-width:2;flex-shrink:0;" viewBox="0 0 24 24">
+                  <path d="M5 12h14M12 5l7 7-7 7"/>
+                </svg>
+                <span class="text-muted" style="font-size:12px;">{{ u.email }}</span>
+                <span class="text-muted" style="font-size:11px;margin-left:4px;">
+                  {{ u.hosts.length ? `(${u.hosts.join(', ')})` : '(alle Hosts)' }}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div v-else-if="email.enabled" class="text-muted text-sm mb-3">
+            Keine Benutzer mit E-Mail-Adresse.
+            <router-link to="/users" style="color:var(--ks-500);">Jetzt konfigurieren →</router-link>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-primary btn-sm" @click="saveEmail" :disabled="savingEmail">
+            {{ savingEmail ? 'Speichert …' : 'Speichern' }}
+          </button>
+          <button class="btn btn-ghost btn-sm" @click="regenerateEmail">
+            Neu generieren
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="tab === 'ausnahmen'" class="card">
+      <div class="card-header"><span>Ausnahmen (nie per E-Mail melden)</span></div>
+      <div class="card-body">
+        <div>
+          <div class="mb-3">
+            <div class="text-muted text-sm mb-2">
+              Eine Meldung wird nicht gemailt, wenn sie auf <b>alle</b> ausgefüllten Felder einer Zeile passt
+              (Programm und Host exakt, Text als Teilstring). Gilt für die Sammelmails und die persönlichen Alarme.
+            </div>
+            <div v-for="(x, i) in email.exclusions" :key="i" class="alert-rule-row" style="gap:6px;flex-wrap:wrap;">
+              <input class="input" style="width:110px" v-model="x.program" placeholder="Programm (aide)"
+                     :disabled="!email.enabled" />
+              <input class="input" style="width:150px" v-model="x.host" placeholder="Host (optional)"
+                     :disabled="!email.enabled" />
+              <input class="input" style="flex:1;min-width:200px" v-model="x.contains" placeholder="Text enthält …"
+                     :disabled="!email.enabled" />
+              <input class="input" style="width:170px" v-model="x.comment" placeholder="Kommentar"
+                     :disabled="!email.enabled" />
+              <button class="btn btn-ghost btn-sm" @click="email.exclusions.splice(i, 1)"
+                      :disabled="!email.enabled" title="Entfernen">✕</button>
+            </div>
+            <button class="btn btn-ghost btn-sm mt-2" @click="email.exclusions.push({ program: '', host: '', contains: '', comment: '' })"
+                    :disabled="!email.enabled">+ Ausnahme hinzufügen</button>
+          </div>
+
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-primary btn-sm" @click="saveEmail" :disabled="savingEmail">
+            {{ savingEmail ? 'Speichert …' : 'Speichern' }}
+          </button>
+          <button class="btn btn-ghost btn-sm" @click="regenerateEmail">
+            Neu generieren
+          </button>
+        </div>
       </div>
     </div>
 
@@ -109,6 +249,7 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { apiClient } from '../api';
 
 interface AdminAlert {
@@ -117,6 +258,41 @@ interface AdminAlert {
 }
 interface UserRef { username: string; email: string; }
 interface HostRef { name: string; display_name: string; ip: string; }
+
+interface AlertUser { username: string; email: string; hosts: string[]; }
+const canEdit = true;   // Seite ist nur fuer Admins erreichbar (Router)
+const route = useRoute();
+const tab = ref<'alerts' | 'versand' | 'ausnahmen'>('alerts');
+if (typeof route.query.tab === 'string' && ['alerts', 'versand', 'ausnahmen'].includes(route.query.tab)) {
+  tab.value = route.query.tab as typeof tab.value;
+}
+const email = reactive({
+  enabled: false, smtp_server: '', smtp_port: 25,
+  mail_from: '', min_severity: 4, bulk_interval_min: 30, bulk_max_messages: 50,
+  exclusions: [] as { program: string; host: string; contains: string; comment: string }[],
+});
+const alertUsers  = ref<AlertUser[]>([]);
+const savingEmail = ref(false);
+
+async function saveEmail() {
+  savingEmail.value = true;
+  try {
+    await apiClient.put('/settings/email', { ...email });
+    flash('E-Mail-Einstellungen gespeichert.');
+  } catch (e: any) { flash(e.response?.data?.detail ?? 'Fehler.', 'error'); }
+  finally { savingEmail.value = false; }
+}
+
+async function regenerateEmail() {
+  // Erst speichern, sonst wird die Konfiguration aus dem alten Stand erzeugt
+  savingEmail.value = true;
+  try {
+    await apiClient.put('/settings/email', { ...email });
+    await apiClient.post('/settings/email/regenerate');
+    flash('E-Mail-Einstellungen gespeichert und Konfiguration neu generiert.');
+  } catch (e: any) { flash(e.response?.data?.detail ?? 'Fehler.', 'error'); }
+  finally { savingEmail.value = false; }
+}
 
 const alerts         = ref<AdminAlert[]>([]);
 const users          = ref<UserRef[]>([]);
@@ -159,11 +335,14 @@ function flash(msg: string, type: 'success' | 'error' = 'success') {
 }
 
 async function load() {
-  const [a, u, h] = await Promise.all([
+  const [a, u, h, e] = await Promise.all([
     apiClient.get('/user-alerts'),
     apiClient.get('/users'),
     apiClient.get('/settings/hosts'),
+    apiClient.get('/settings/email'),
   ]);
+  Object.assign(email, { exclusions: [], ...e.data });
+  alertUsers.value     = (u.data as AlertUser[]).filter(x => x.email);
   alerts.value         = a.data;
   users.value          = u.data;
   availableHosts.value = h.data;
@@ -234,4 +413,34 @@ onMounted(load);
 .checkbox-item { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 3px 4px;
   border-radius: 4px; font-size: 13px; }
 .checkbox-item:hover { background: var(--ks-50); }
+
+/* ── Tabs / Versand (aus den Einstellungen hierher umgezogen) ───────────── */
+.tab-bar { display: flex; gap: 2px; border-bottom: 2px solid var(--border); margin-bottom: 20px;
+  overflow-x: auto; overflow-y: hidden; padding-top: 4px; }
+.tab-btn { display: flex; align-items: center; gap: 6px; padding: 12px 18px; background: none; border: none;
+  border-bottom: 2px solid transparent; margin-bottom: -2px; font-size: 13px; font-weight: 500;
+  color: var(--text-muted); cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s; }
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--ks-600); border-bottom-color: var(--ks-500); }
+.mb-3 { margin-bottom: 12px; }
+.mb-2 { margin-bottom: 8px; }
+.mt-2 { margin-top: 8px; }
+.font-mono { font-family: ui-monospace, monospace; }
+.text-sm { font-size: 13px; }
+.section-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }
+.settings-grid { display: flex; gap: 12px; flex-wrap: wrap; }
+.settings-grid .form-group { flex: 1; min-width: 150px; }
+.settings-disabled { opacity: .45; pointer-events: none; }
+.alert-rules { display: flex; flex-direction: column; gap: 6px; }
+.alert-rule-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 6px; font-size: 13px; margin-bottom: 6px; }
+.toggle-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.toggle-label input { display: none; }
+.toggle-track { position: relative; display: inline-block; width: 36px; height: 20px; background: #cbd5e1;
+  border-radius: 999px; transition: background .2s; flex-shrink: 0; }
+.toggle-label input:checked + .toggle-track { background: var(--ks-500); }
+.toggle-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: #fff;
+  border-radius: 50%; transition: left .2s; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.toggle-label input:checked + .toggle-track .toggle-thumb { left: 18px; }
+.toggle-text { font-size: 12px; font-weight: 400; color: var(--text-muted); }
 </style>
