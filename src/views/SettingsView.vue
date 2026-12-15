@@ -327,6 +327,28 @@
             </div>
           </div>
 
+          <div class="mb-3">
+            <div class="section-label mb-2">Ausnahmen (nie per E-Mail melden)</div>
+            <div class="text-muted text-sm mb-2">
+              Eine Meldung wird nicht gemailt, wenn sie auf <b>alle</b> ausgefüllten Felder einer Zeile passt
+              (Programm und Host exakt, Text als Teilstring). Gilt für die Sammelmails und die persönlichen Alarme.
+            </div>
+            <div v-for="(x, i) in email.exclusions" :key="i" class="alert-rule-row" style="gap:6px;flex-wrap:wrap;">
+              <input class="input" style="width:110px" v-model="x.program" placeholder="Programm (aide)"
+                     :disabled="!canEdit || !email.enabled" />
+              <input class="input" style="width:150px" v-model="x.host" placeholder="Host (optional)"
+                     :disabled="!canEdit || !email.enabled" />
+              <input class="input" style="flex:1;min-width:200px" v-model="x.contains" placeholder="Text enthält …"
+                     :disabled="!canEdit || !email.enabled" />
+              <input class="input" style="width:170px" v-model="x.comment" placeholder="Kommentar"
+                     :disabled="!canEdit || !email.enabled" />
+              <button class="btn btn-ghost btn-sm" @click="email.exclusions.splice(i, 1)"
+                      :disabled="!canEdit || !email.enabled" title="Entfernen">✕</button>
+            </div>
+            <button class="btn btn-ghost btn-sm mt-2" @click="email.exclusions.push({ program: '', host: '', contains: '', comment: '' })"
+                    :disabled="!canEdit || !email.enabled">+ Ausnahme hinzufügen</button>
+          </div>
+
           <div v-if="email.enabled && alertUsers.length > 0" class="mb-3">
             <div class="section-label mb-2">Aktive Alert-Regeln</div>
             <div class="alert-rules">
@@ -554,6 +576,7 @@ async function saveRotation() {
 const email = reactive({
   enabled: false, smtp_server: '', smtp_port: 25,
   mail_from: '', min_severity: 4, bulk_interval_min: 30, bulk_max_messages: 50,
+  exclusions: [] as { program: string; host: string; contains: string; comment: string }[],
 });
 const alertUsers  = ref<AlertUser[]>([]);
 const savingEmail = ref(false);
@@ -640,7 +663,7 @@ async function loadAll() {
     ]);
     hosts.value = h.data;
     Object.assign(fwd, f.data);
-    Object.assign(email, e.data);
+    Object.assign(email, { exclusions: [], ...e.data });
     alertUsers.value = (u.data as AlertUser[]).filter(u => u.email);
     Object.assign(rotation, r.data);
     Object.assign(maint, m.data);

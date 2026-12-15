@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 
 
@@ -68,6 +68,26 @@ class ForwardingSettings(BaseModel):
     port: int = 514
 
 
+class AlertExclusion(BaseModel):
+    """Ausnahme: passt eine Meldung auf ALLE gesetzten Felder, wird sie nie
+    gemailt (weder allgemein noch persoenlich). Leere Felder zaehlen nicht."""
+    program: str = Field("", max_length=64)    # exakter Programmname, z. B. "aide"
+    contains: str = Field("", max_length=200)  # Text in der Meldung
+    host: str = Field("", max_length=128)      # exakter Hostname (ohne Gross-/Kleinschreibung)
+    comment: str = Field("", max_length=200)
+
+    @model_validator(mode="after")
+    def _check(self):
+        for name in ("program", "contains", "host", "comment"):
+            v = getattr(self, name).strip()
+            if "\n" in v or "\r" in v:
+                raise ValueError("Zeilenumbrueche sind nicht erlaubt")
+            setattr(self, name, v)
+        if not (self.program or self.contains or self.host):
+            raise ValueError("Mindestens Programm, Text oder Host angeben")
+        return self
+
+
 class EmailSettings(BaseModel):
     enabled: bool = False
     smtp_server: str = ""
@@ -76,6 +96,7 @@ class EmailSettings(BaseModel):
     min_severity: int = 4  # 0=emerg, 1=alert, 2=crit, 3=err, 4=warning, 5=notice, 6=info
     bulk_interval_min: int = Field(30, ge=1, le=1440)    # send a host's digest after N minutes ...
     bulk_max_messages: int = Field(50, ge=1, le=1000)    # ... or N messages, whichever comes first
+    exclusions: list[AlertExclusion] = Field(default_factory=list, max_length=100)
     # Recipients derived from user.email + user.hosts assignments
 
 

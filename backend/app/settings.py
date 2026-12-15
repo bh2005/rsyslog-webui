@@ -203,6 +203,17 @@ def _queue_template(name: str, extra: str = "") -> str:
             + '\n  constant(value="}\\n")\n}\n\n')
 
 
+def _exclusion_condition(x) -> str:
+    parts = []
+    if x.program:
+        parts.append(f'$programname == "{_escape_rainerscript_string(x.program)}"')
+    if x.host:
+        parts.append(f'tolower($hostname) == "{_escape_rainerscript_string(x.host.lower())}"')
+    if x.contains:
+        parts.append(f'$msg contains "{_escape_rainerscript_string(x.contains)}"')
+    return "(" + " and ".join(parts) + ")"
+
+
 def build_alert_conf(cfg: EmailSettings) -> str:
     """Die allgemeine Regel haengt nicht von Benutzern ab (Empfaenger bestimmt
     mail_digest.py beim Versand), die persoenlichen Alarme schon."""
@@ -216,10 +227,13 @@ def build_alert_conf(cfg: EmailSettings) -> str:
 
     body = "    continue\n"
     if rules:
-        # Verbindungsmeldungen der Clients (z. B. nach rsyslog-Neustart) nie mailen
+        # Verbindungsmeldungen der Clients (z. B. nach rsyslog-Neustart) nie mailen,
+        # dazu die in der Oberflaeche gepflegten Ausnahmen
+        skip = ['($programname == "rsyslogd" and ($msg contains "omfwd" '
+                'or $msg contains "cannot connect to"))']
+        skip += [_exclusion_condition(x) for x in cfg.exclusions]
         body = (
-            '  if not ($programname == "rsyslogd" and ($msg contains "omfwd" '
-            'or $msg contains "cannot connect to")) then {\n'
+            "  if not (" + "\n      or ".join(skip) + ") then {\n"
             + "\n\n".join(rules) + "\n  }\n"
         )
 
@@ -363,7 +377,7 @@ async def put_email(
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
     log_action(current_user["username"], "settings.email",
-               f"enabled={cfg.enabled} smtp={cfg.smtp_server}:{cfg.smtp_port} min_sev={cfg.min_severity}")
+               f"enabled={cfg.enabled} smtp={cfg.smtp_server}:{cfg.smtp_port} min_sev={cfg.min_severity} ausnahmen={len(cfg.exclusions)}")
     return {"status": "success", "message": "E-Mail-Alert-Einstellung gespeichert."}
 
 

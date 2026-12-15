@@ -220,6 +220,8 @@ export const helpTexts: Record<string, string> = {
   <li><b>Zeitfenster</b> – Wiederkehrende Fenster (z.B. Mo–Fr 22:00–06:00)</li>
 </ul>
 <hr>
+<h3>Ausnahmen bei E-Mail-Alarmen</h3>
+<p>Im Tab E-Mail lassen sich Meldungen von der Mail ausnehmen (z. B. Programm <code>aide</code> mit Text <code>Failed sending audit message</code>). Eine Zeile greift nur, wenn alle ausgefüllten Felder passen. Die Meldungen werden weiterhin gespeichert, nur nicht gemailt.</p>
 <p class="help-tip">💡 Managed-Dateien (forwarding, email-alerts) werden vom System automatisch überschrieben. Nicht manuell editieren.</p>
 `,
 
