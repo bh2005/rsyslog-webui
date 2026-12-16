@@ -149,17 +149,20 @@ export const helpTexts: Record<string, string> = {
   <li><b>Disk /data/syslog</b> – Log-Partition (UNKNOWN wenn nicht gemountet)</li>
   <li><b>Events/sec</b> – Geschätzte Rate aus Logfile-Delta</li>
 </ul>
-<h3>Host-Heartbeat</h3>
-<p>Tabelle mit letztem Log-Eingang pro Host. Grün &lt;15min, Gelb &lt;1h, Rot &gt;1h.</p>
-<h3>Event-Rate Histogram</h3>
-<p>Balkendiagramm pro Host. Zwischen <b>24h (stündlich)</b> und <b>14 Tage (täglich)</b> umschalten. Ein <span style="background:#fecaca;padding:1px 4px;border-radius:2px;font-size:11px;">roter Balken</span> zeigt eine Anomalie (aktuelle Rate &gt;3× Durchschnitt) an.</p>
+<h3>Reiter</h3>
+<ul>
+  <li><b>Übersicht</b> – System-Karten, Anzahl der Hosts mit Problemen, Anomalien und Top 10 nach Event-Menge</li>
+  <li><b>Hosts</b> – eine Zeile pro Host, Probleme zuerst. Spalten sortierbar, mit Filter und Suche. Klick auf eine Zeile zeigt das Diagramm (24h oder 14 Tage).</li>
+  <li><b>Integrationen</b> – Prometheus und Check_MK</li>
+</ul>
+<p>Status: Grün &lt;15min, Gelb &lt;1h, Rot &gt;1h seit dem letzten Log-Eingang. <b>Ø-Faktor</b> = laufende Stunde im Verhältnis zum Schnitt der 23 Stunden davor; ab 3× gilt der Host als auffällig.</p>
 <h3>Integrations</h3>
 <ul>
   <li><b>Prometheus</b> – <code>GET /api/metrics</code> im text/plain Scrape-Format</li>
   <li><b>Check_MK</b> – <code>GET /api/checkmk</code> im Local-Check-Format</li>
 </ul>
 <hr>
-<p class="help-tip">💡 Auto-Refresh alle 10s. Anomalie-Emails werden nur verschickt wenn E-Mail in den Einstellungen konfiguriert ist und kein Wartungsfenster aktiv ist.</p>
+<p class="help-tip">💡 Auto-Refresh: Systemwerte alle 10s, Host-Daten jede Minute. Anomalie-Emails werden nur verschickt wenn E-Mail in den Einstellungen konfiguriert ist und kein Wartungsfenster aktiv ist.</p>
 `,
 
   '/users': `

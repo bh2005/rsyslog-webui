@@ -11,11 +11,21 @@
           <input type="checkbox" v-model="autoRefresh" />
           <span class="toggle-track"><span class="toggle-thumb" /></span>
         </label>
-        <button class="btn btn-ghost btn-sm" @click="load" :disabled="loading">Aktualisieren</button>
+        <button class="btn btn-ghost btn-sm" @click="load()" :disabled="loading">Aktualisieren</button>
       </div>
     </div>
 
     <div v-if="error" class="alert alert-error">{{ error }}</div>
+
+    <!-- ── Reiter ─────────────────────────────────────────────────────────── -->
+    <div class="tabs mb-4">
+      <button v-for="t in TABS" :key="t.id" class="tab" :class="{ active: tab === t.id }" @click="tab = t.id">
+        {{ t.label }}<span v-if="t.id === 'hosts' && rows.length" class="tab-count">{{ rows.length }}</span>
+      </button>
+    </div>
+
+    <!-- ══ Übersicht ═════════════════════════════════════════════════════════ -->
+    <template v-if="tab === 'overview'">
 
     <!-- ── Stat cards ─────────────────────────────────────────────────────── -->
     <div class="stats-grid mb-4">
@@ -132,28 +142,12 @@
 
     </div>
 
-    <!-- ── Heartbeat ──────────────────────────────────────────────────────── -->
-    <div class="card mb-4">
-      <div class="card-header">
-        <span>Host-Heartbeat</span>
-        <span class="text-muted text-sm">Letzter Log-Eingang pro Host</span>
-      </div>
-      <div v-if="!heartbeat.length" class="card-body text-muted" style="font-size:13px;">
-        Keine Hosts / kein /data/syslog auf diesem System.
-      </div>
-      <div v-else class="hb-table">
-        <div class="hb-row hb-head">
-          <span>Host</span><span>Zuletzt gesehen</span><span>Vor</span><span>Status</span>
-        </div>
-        <div v-for="h in heartbeat" :key="h.host" class="hb-row" :class="'hb-'+h.status">
-          <span class="font-mono hb-host">{{ h.host }}</span>
-          <span class="text-muted hb-ts" style="font-size:12px;">{{ h.last_seen ? formatDate(h.last_seen) : '—' }}</span>
-          <span class="hb-age" style="font-size:12px;">{{ h.age_seconds != null ? formatAge(h.age_seconds) : '—' }}</span>
-          <span class="hb-badge" :class="'badge-hb-'+h.status">
-            {{ h.status === 'ok' ? 'OK' : h.status === 'warn' ? 'Warnung' : h.status === 'crit' ? 'Kritisch' : 'Unbekannt' }}
-          </span>
-        </div>
-      </div>
+    <!-- ── Host-Status ────────────────────────────────────────────────────── -->
+    <div class="summary mb-4">
+      <button class="summary-item" @click="showHosts('all')"><b>{{ rows.length }}</b> Hosts</button>
+      <button class="summary-item sum-crit" @click="showHosts('problems')"><b>{{ counts.crit }}</b> kritisch</button>
+      <button class="summary-item sum-warn" @click="showHosts('problems')"><b>{{ counts.warn }}</b> Warnung</button>
+      <button class="summary-item sum-anom" @click="showHosts('anomaly')"><b>{{ anomalies.length }}</b> auffällig</button>
     </div>
 
     <!-- ── Anomalie-Meldungen ──────────────────────────────────────────────── -->
@@ -165,47 +159,112 @@
           {{ i > 0 ? ', ' : '' }}
           <b>{{ a.host }}</b> — {{ a.current_count }} Events/h ({{ a.factor }}× Durchschnitt)
         </span>
-        <span v-if="anomalyEmailSent" class="text-muted" style="font-size:12px;"> — Alert-E-Mail versendet</span>
       </div>
     </div>
 
-    <!-- ── Event-Rate Histogram ───────────────────────────────────────────── -->
+    <!-- ── Top 10 ──────────────────────────────────────────────────────────── -->
     <div class="card mb-4">
       <div class="card-header">
-        <span>Event-Rate pro Host</span>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-ghost btn-sm"
-            :class="{ 'btn-active': rateView === 'hourly' }" @click="rateView='hourly'">24h (stündlich)</button>
-          <button class="btn btn-ghost btn-sm"
-            :class="{ 'btn-active': rateView === 'daily' }" @click="rateView='daily'">14 Tage</button>
-        </div>
+        <span>Top 10 nach Event-Menge</span>
+        <span class="text-muted text-sm">letzte 24 Stunden</span>
       </div>
-      <div v-if="!eventRate.length" class="card-body text-muted" style="font-size:13px;">
-        Keine Log-Daten verfügbar.
-      </div>
-      <div v-else class="card-body rate-container">
-        <div v-for="row in eventRate" :key="row.host" class="rate-host">
-          <div class="rate-host-label font-mono">{{ row.host }}</div>
-          <div class="rate-bars">
-            <div v-for="(cnt, idx) in (rateView === 'hourly' ? row.hourly : row.daily)"
-                 :key="idx"
-                 class="rate-bar-wrap"
-                 :title="rateView === 'hourly' ? `vor ${idx}h: ${cnt}` : `vor ${idx}d: ${cnt}`">
-              <div class="rate-bar"
-                   :class="isAnomaly(row.host, idx) ? 'rate-bar-anomaly' : ''"
-                   :style="{ height: barHeight(cnt, maxCount(rateView === 'hourly' ? row.hourly : row.daily)) + '%' }">
-              </div>
-              <div v-if="rateView === 'hourly' && (idx % 6 === 0)" class="rate-label">{{ idx }}h</div>
-              <div v-else-if="rateView === 'daily'" class="rate-label">-{{ idx }}d</div>
-            </div>
-          </div>
-          <div class="rate-summary">
-            Gesamt {{ rateView === 'hourly' ? '24h' : '14d' }}:
-            <b>{{ (rateView === 'hourly' ? row.hourly : row.daily).reduce((a:number,b:number)=>a+b,0).toLocaleString('de-DE') }}</b>
-          </div>
+      <div v-if="!top10.length" class="card-body text-muted" style="font-size:13px;">Keine Log-Daten verfügbar.</div>
+      <div v-else class="card-body">
+        <div v-for="r in top10" :key="r.host" class="top-row">
+          <span class="font-mono top-host">{{ r.host }}</span>
+          <span class="top-track"><span class="top-fill" :style="{ width: barHeight(r.total24, top10[0].total24) + '%' }"></span></span>
+          <span class="num">{{ fmt(r.total24) }}</span>
         </div>
       </div>
     </div>
+
+    </template>
+
+    <!-- ══ Hosts ═════════════════════════════════════════════════════════════ -->
+    <div v-else-if="tab === 'hosts'" class="card">
+      <div class="card-header host-toolbar">
+        <div class="chips">
+          <button v-for="f in FILTERS" :key="f.id" class="btn btn-ghost btn-sm"
+            :class="{ 'btn-active': filter === f.id }" @click="filter = f.id">
+            {{ f.label }} ({{ filterCount(f.id) }})
+          </button>
+        </div>
+        <input v-model.trim="search" class="host-search" type="search" placeholder="Host suchen …" />
+      </div>
+
+      <div v-if="!rows.length" class="card-body text-muted" style="font-size:13px;">
+        {{ loadingHosts ? 'Wird geladen …' : 'Keine Hosts / kein /data/syslog auf diesem System.' }}
+      </div>
+      <div v-else class="host-scroll">
+        <table class="host-table">
+          <thead>
+            <tr>
+              <th v-for="c in COLUMNS" :key="c.id" :class="c.cls">
+                <button v-if="c.sortable" class="th-btn" @click="sortBy(c.id)">
+                  {{ c.label }}<span v-if="sortKey === c.id">{{ sortDir === 1 ? ' ▲' : ' ▼' }}</span>
+                </button>
+                <span v-else>{{ c.label }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <template v-for="r in visibleRows" :key="r.host">
+              <tr class="host-row" :class="'hb-' + r.status" @click="toggleRow(r.host)">
+                <td><span class="hb-badge" :class="'badge-hb-' + r.status">{{ STATUS_LABEL[r.status] }}</span></td>
+                <td class="font-mono">
+                  <button class="row-btn" :aria-expanded="expanded === r.host">
+                    {{ expanded === r.host ? '▾' : '▸' }} {{ r.host }}
+                  </button>
+                </td>
+                <td class="num" :title="r.last_seen ? formatDate(r.last_seen) : ''">
+                  {{ r.age_seconds != null ? formatAge(r.age_seconds) : '—' }}
+                </td>
+                <td class="num">{{ fmt(r.total24) }}</td>
+                <td>
+                  <span class="spark">
+                    <span v-for="(v, i) in r.spark" :key="i" class="spark-bar"
+                      :class="{ 'spark-anomaly': r.anomaly && i === r.spark.length - 1 }"
+                      :style="{ height: barHeight(v, r.sparkMax) + '%' }"></span>
+                  </span>
+                </td>
+                <td class="num">
+                  <span v-if="r.factor != null" :class="{ 'metric-crit': r.anomaly }">
+                    {{ r.factor.toLocaleString('de-DE', { maximumFractionDigits: 1 }) }}×{{ r.anomaly ? ' ▲' : '' }}
+                  </span>
+                  <span v-else class="text-muted">–</span>
+                </td>
+              </tr>
+              <tr v-if="expanded === r.host" class="detail-row">
+                <td :colspan="COLUMNS.length">
+                  <div class="detail-head">
+                    <button class="btn btn-ghost btn-sm" :class="{ 'btn-active': rateView === 'hourly' }" @click="rateView='hourly'">24h (stündlich)</button>
+                    <button class="btn btn-ghost btn-sm" :class="{ 'btn-active': rateView === 'daily' }" @click="rateView='daily'">14 Tage</button>
+                    <span class="text-muted text-sm">
+                      Gesamt: <b>{{ fmt(chartOf(r).reduce((a, p) => a + p.count, 0)) }}</b>
+                      · letzter Eingang: {{ r.last_seen ? formatDate(r.last_seen) : '—' }}
+                    </span>
+                  </div>
+                  <div class="rate-bars">
+                    <div v-for="(pt, i) in chartOf(r)" :key="i" class="rate-bar-wrap" :title="`${pt.title}: ${fmt(pt.count)}`">
+                      <div class="rate-bar"
+                        :class="{ 'rate-bar-anomaly': r.anomaly && rateView === 'hourly' && i === 23 }"
+                        :style="{ height: barHeight(pt.count, Math.max(...chartOf(r).map(p => p.count), 1)) + '%' }"></div>
+                      <div class="rate-label">{{ pt.label }}</div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </template>
+            <tr v-if="!visibleRows.length">
+              <td :colspan="COLUMNS.length" class="text-muted">Keine Treffer.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ══ Integrationen ═════════════════════════════════════════════════════ -->
+    <template v-else>
 
     <!-- ── Integrations ───────────────────────────────────────────────────── -->
     <div class="grid-cols-2">
@@ -270,6 +329,8 @@
       </div>
     </div>
 
+    </template>
+
   </div>
 </template>
 
@@ -295,7 +356,129 @@ const eventRateData = ref<EventRateRow[]>([]);
 const anomalies  = ref<Anomaly[]>([]);
 const anomalyEmailSent = ref(false);
 const rateView   = ref<'hourly' | 'daily'>('hourly');
-const eventRate  = computed(() => eventRateData.value);
+const loadingHosts = ref(true);
+
+type Tab = 'overview' | 'hosts' | 'integrations';
+type Filter = 'all' | 'problems' | 'anomaly';
+type SortKey = 'status' | 'host' | 'age' | 'total' | 'factor';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'overview', label: 'Übersicht' },
+  { id: 'hosts', label: 'Hosts' },
+  { id: 'integrations', label: 'Integrationen' },
+];
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'Alle' },
+  { id: 'problems', label: 'Probleme' },
+  { id: 'anomaly', label: 'Auffällig' },
+];
+const COLUMNS: { id: SortKey | 'spark'; label: string; sortable: boolean; cls?: string }[] = [
+  { id: 'status', label: 'Status', sortable: true },
+  { id: 'host', label: 'Host', sortable: true },
+  { id: 'age', label: 'Zuletzt vor', sortable: true, cls: 'num' },
+  { id: 'total', label: 'Events 24h', sortable: true, cls: 'num' },
+  { id: 'spark', label: 'Verlauf 24h (älteste → jetzt)', sortable: false },
+  { id: 'factor', label: 'Ø-Faktor', sortable: true, cls: 'num' },
+];
+const STATUS_LABEL: Record<string, string> = { ok: 'OK', warn: 'Warnung', crit: 'Kritisch', unknown: 'Unbekannt' };
+const STATUS_RANK: Record<string, number> = { crit: 0, warn: 1, unknown: 2, ok: 3 };
+
+const tab      = ref<Tab>('overview');
+const filter   = ref<Filter>('all');
+const search   = ref('');
+const sortKey  = ref<SortKey>('status');
+const sortDir  = ref<1 | -1>(1);
+const expanded = ref('');
+
+interface Row extends HbHost {
+  hourly: number[]; daily: number[]; spark: number[]; sparkMax: number;
+  total24: number; factor: number | null; anomaly: boolean;
+}
+
+// Heartbeat und Event-Rate zu einer Zeile je Host zusammenführen
+const rows = computed<Row[]>(() => {
+  const hb = new Map(heartbeat.value.map(h => [h.host, h]));
+  const er = new Map(eventRateData.value.map(e => [e.host, e]));
+  const anom = new Set(anomalies.value.map(a => a.host));
+  return [...new Set([...hb.keys(), ...er.keys()])].map(host => {
+    const h = hb.get(host) ?? { host, last_seen: null, age_seconds: null, status: 'unknown' };
+    const hourly = er.get(host)?.hourly ?? Array(24).fill(0);   // Index 0 = laufende Stunde
+    const daily  = er.get(host)?.daily  ?? Array(14).fill(0);   // Index 0 = heute
+    const total24 = hourly.reduce((a, b) => a + b, 0);
+    const avg = (total24 - hourly[0]) / 23;                     // wie die Anomalie-Erkennung im Backend
+    const spark = [...hourly].reverse();
+    return {
+      ...h, hourly, daily, spark, sparkMax: Math.max(...spark, 1), total24,
+      factor: avg > 0 ? hourly[0] / avg : null, anomaly: anom.has(host),
+    };
+  });
+});
+
+const counts = computed(() => ({
+  crit: rows.value.filter(r => r.status === 'crit').length,
+  warn: rows.value.filter(r => r.status === 'warn').length,
+}));
+
+const top10 = computed(() =>
+  rows.value.filter(r => r.total24 > 0).sort((a, b) => b.total24 - a.total24).slice(0, 10));
+
+function matches(r: Row, f: Filter): boolean {
+  if (f === 'problems') return r.status === 'warn' || r.status === 'crit';
+  if (f === 'anomaly') return r.anomaly;
+  return true;
+}
+function filterCount(f: Filter): number {
+  return rows.value.filter(r => matches(r, f)).length;
+}
+
+const visibleRows = computed(() => {
+  const q = search.value.toLowerCase();
+  const value = (r: Row): number => {
+    switch (sortKey.value) {
+      case 'age':    return r.age_seconds ?? Number.MAX_SAFE_INTEGER;
+      case 'total':  return r.total24;
+      case 'factor': return r.factor ?? -1;
+      // Probleme zuerst: kritisch, Warnung, unbekannt, auffällig, OK
+      default:       return r.anomaly && r.status === 'ok' ? 2.5 : (STATUS_RANK[r.status] ?? 2);
+    }
+  };
+  return rows.value
+    .filter(r => matches(r, filter.value) && (!q || r.host.toLowerCase().includes(q)))
+    .sort((a, b) => {
+      const byHost = a.host.localeCompare(b.host, 'de', { numeric: true });
+      if (sortKey.value === 'host') return byHost * sortDir.value;
+      return (value(a) - value(b)) * sortDir.value || byHost;
+    });
+});
+
+function sortBy(id: SortKey | 'spark') {
+  if (id === 'spark') return;
+  if (sortKey.value === id) { sortDir.value = sortDir.value === 1 ? -1 : 1; return; }
+  sortKey.value = id;
+  sortDir.value = id === 'total' || id === 'factor' || id === 'age' ? -1 : 1;
+}
+function showHosts(f: Filter) {
+  filter.value = f;
+  search.value = '';
+  tab.value = 'hosts';
+}
+function toggleRow(host: string) {
+  expanded.value = expanded.value === host ? '' : host;
+}
+
+// Diagrammdaten in Leserichtung: links alt, rechts jetzt
+function chartOf(r: Row): { count: number; label: string; title: string }[] {
+  const hourly = rateView.value === 'hourly';
+  const data = hourly ? r.hourly : r.daily;
+  return data.map((count, idx) => ({
+    count,
+    label: hourly ? (idx % 6 === 0 ? (idx ? `-${idx}h` : 'jetzt') : '') : (idx ? `-${idx}d` : 'heute'),
+    title: hourly ? (idx ? `vor ${idx}h` : 'laufende Stunde') : (idx ? `vor ${idx}d` : 'heute'),
+  })).reverse();
+}
+function fmt(n: number): string {
+  return n.toLocaleString('de-DE');
+}
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -323,23 +506,24 @@ TOKEN="<bearer-token>"
 HOST="https://${window.location.host}"
 curl -sf -H "Authorization: Bearer $TOKEN" "$HOST/api/checkmk"`;
 
-async function load() {
-  loading.value = true;
-  error.value   = '';
+async function loadSystem() {
+  const [sRes, cRes] = await Promise.all([
+    apiClient.get('/stats'),
+    apiClient.get('/checkmk', { responseType: 'text' }),
+  ]);
+  stats.value       = sRes.data;
+  checkmkLive.value = typeof cRes.data === 'string' ? cRes.data : JSON.stringify(cRes.data);
+}
+
+async function loadHosts() {
   try {
-    await auth.initialize();
-    const [sRes, cRes, hbRes, erRes] = await Promise.all([
-      apiClient.get('/stats'),
-      apiClient.get('/checkmk', { responseType: 'text' }),
+    const [hbRes, erRes] = await Promise.all([
       apiClient.get('/rsyslog/heartbeat').catch(() => ({ data: { hosts: [] } })),
       apiClient.get('/rsyslog/event-rate').catch(() => ({ data: { hourly: [], daily: [], anomalies: [] } })),
     ]);
-    stats.value       = sRes.data;
-    checkmkLive.value = typeof cRes.data === 'string' ? cRes.data : JSON.stringify(cRes.data);
-    heartbeat.value   = hbRes.data.hosts ?? [];
-    anomalies.value   = erRes.data.anomalies ?? [];
+    heartbeat.value = hbRes.data.hosts ?? [];
+    anomalies.value = erRes.data.anomalies ?? [];
 
-    // Merge hourly + daily into single rows per host
     const hourlyMap: Record<string, number[]> = {};
     const dailyMap:  Record<string, number[]> = {};
     for (const row of (erRes.data.hourly ?? [])) hourlyMap[row.host] = row.counts;
@@ -350,7 +534,18 @@ async function load() {
       hourly: hourlyMap[h] ?? Array(24).fill(0),
       daily:  dailyMap[h]  ?? Array(14).fill(0),
     }));
+  } finally {
+    loadingHosts.value = false;
+  }
+}
 
+// Systemwerte alle 10s, Host-Daten nur jede Minute (bzw. bei "Aktualisieren")
+async function load(withHosts = true) {
+  loading.value = true;
+  error.value   = '';
+  try {
+    await auth.initialize();
+    await Promise.all([loadSystem(), withHosts ? loadHosts() : Promise.resolve()]);
     lastRefresh.value = new Date().toLocaleTimeString('de-DE');
   } catch (e: any) {
     error.value = e.response?.data?.detail ?? 'Statistik konnte nicht geladen werden.';
@@ -372,12 +567,6 @@ function formatAge(s: number): string {
 function barHeight(cnt: number, maxCnt: number): number {
   return maxCnt > 0 ? Math.max(2, Math.round((cnt / maxCnt) * 100)) : 2;
 }
-function maxCount(arr: number[]): number {
-  return Math.max(...arr, 1);
-}
-function isAnomaly(host: string, idx: number): boolean {
-  return idx === 0 && anomalies.value.some(a => a.host === host);
-}
 
 function clamp(v: number | undefined): number {
   if (v == null || v < 0) return 0;
@@ -398,9 +587,10 @@ async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
 }
 
+let tick = 0;
 onMounted(async () => {
   await load();
-  timer = setInterval(() => { if (autoRefresh.value) load(); }, 10_000);
+  timer = setInterval(() => { if (autoRefresh.value) load(++tick % 6 === 0); }, 10_000);
 });
 onUnmounted(() => { if (timer) clearInterval(timer); });
 </script>
@@ -528,17 +718,50 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
   line-height: 1.7;
 }
 
-/* Heartbeat table */
-.hb-table { font-size: 13px; }
-.hb-row   { display: grid; grid-template-columns: 1fr 160px 80px 90px; gap: 8px;
-  padding: 8px 16px; border-bottom: 1px solid var(--border-soft); align-items: center; }
-.hb-head  { font-size: 11px; font-weight: 600; color: var(--text-muted);
-  text-transform: uppercase; letter-spacing: .05em; background: var(--ks-50); }
-.hb-ok   { }
-.hb-warn { background: #fffbeb; }
-.hb-crit { background: #fef2f2; }
-.hb-unknown { background: var(--bg); }
-.hb-host { font-family: ui-monospace, monospace; }
+/* Reiter */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px;
+  cursor: pointer; font-size: 13px; color: var(--text-muted); }
+.tab.active { border-bottom-color: var(--ks-500); color: var(--ks-600); font-weight: 600; }
+.tab-count { margin-left: 6px; font-size: 11px; background: var(--border-soft); border-radius: 9px; padding: 1px 7px; }
+
+/* Kurzübersicht */
+.summary { display: flex; flex-wrap: wrap; gap: 8px; }
+.summary-item { background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 14px; cursor: pointer; font-size: 13px; color: var(--text-muted); }
+.summary-item b { font-size: 18px; margin-right: 4px; color: inherit; }
+.sum-crit b { color: #dc2626; }
+.sum-warn b, .sum-anom b { color: #d97706; }
+.top-row { display: grid; grid-template-columns: minmax(120px, 220px) 1fr 80px; gap: 10px;
+  align-items: center; font-size: 12px; padding: 3px 0; }
+.top-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-track { height: 8px; background: var(--border-soft); border-radius: 99px; overflow: hidden; }
+.top-fill { display: block; height: 100%; background: var(--ks-300); }
+
+/* Host-Tabelle */
+.host-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.host-search { padding: 4px 10px; font-size: 13px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--bg); color: inherit; min-width: 220px; }
+.host-scroll { overflow-x: auto; }
+.host-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.host-table th, .host-table td { padding: 5px 12px; text-align: left;
+  border-bottom: 1px solid var(--border-soft); white-space: nowrap; }
+.host-table th { font-size: 11px; color: var(--text-muted); text-transform: uppercase;
+  letter-spacing: .05em; }
+.host-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.th-btn, .row-btn { background: none; border: 0; padding: 0; cursor: pointer; color: inherit;
+  font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.host-row { cursor: pointer; }
+.host-row:hover { filter: brightness(.97); }
+/* Zeilenfarbe als Randstreifen: bleibt im hellen und dunklen Theme lesbar */
+.host-row.hb-crit td:first-child { box-shadow: inset 3px 0 0 #dc2626; }
+.host-row.hb-warn td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+.spark { display: flex; align-items: flex-end; gap: 1px; height: 22px; width: 168px; }
+.spark-bar { flex: 1; min-height: 1px; background: var(--ks-300); }
+.spark-anomaly { background: #ef4444; }
+.detail-row td { white-space: normal; padding: 10px 12px 14px; }
+.detail-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .badge-hb-ok      { background: #dcfce7; color: #166534; font-size: 11px; font-weight: 700;
   padding: 2px 8px; border-radius: 9px; }
 .badge-hb-warn    { background: #fef9c3; color: #78350f; font-size: 11px; font-weight: 700;
@@ -555,10 +778,6 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
 .anomaly-text { flex: 1; }
 
 /* Event-rate histogram */
-.rate-container { display: flex; flex-direction: column; gap: 20px; }
-.rate-host { }
-.rate-host-label { font-size: 12px; font-family: ui-monospace, monospace;
-  color: var(--ks-600); font-weight: 600; margin-bottom: 4px; }
 .rate-bars { display: flex; gap: 3px; align-items: flex-end; height: 64px;
   border-bottom: 1px solid var(--border-soft); padding-bottom: 2px; }
 .rate-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center;
@@ -568,7 +787,6 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
 .rate-bar:hover { background: var(--ks-500); }
 .rate-bar-anomaly { background: #ef4444 !important; }
 .rate-label { font-size: 9px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; }
-.rate-summary { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 
 .btn-active { background: var(--ks-100) !important; color: var(--ks-700) !important; font-weight: 600; }
 

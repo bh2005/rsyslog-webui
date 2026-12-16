@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+- Monitoring page split into tabs (overview, hosts, integrations): one sortable and searchable table row per
+  host with a 24h sparkline instead of a heartbeat list plus one chart per host; charts read left (old) to
+  right (now); host data refreshes every minute instead of every 10 seconds
+
 ### Added
 - E-mail settings moved from Settings to the Alerts page, split into tabs (personal alerts, e-mail delivery, exceptions)
 - Exceptions for e-mail alerts (Alerts > Exceptions): messages matching program / host / text are never mailed,
