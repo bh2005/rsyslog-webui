@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+- Event rate counted only the last 30,000 lines per log file; busy hosts showed too few events. Files are now
+  read incrementally (only appended data) and counted completely
+
 ### Changed
 - Monitoring page split into tabs (overview, hosts, integrations): one sortable and searchable table row per
   host with a 24h sparkline instead of a heartbeat list plus one chart per host; charts read left (old) to

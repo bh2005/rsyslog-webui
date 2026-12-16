@@ -1,5 +1,4 @@
-"""Tests for heartbeat, event counting, tail reading and line counting (run from ./backend: pytest)."""
-import gzip
+"""Tests for heartbeat, event counting and line counting (run from ./backend: pytest)."""
 import inspect
 import os
 import time
@@ -17,6 +16,7 @@ def logdir(tmp_path, monkeypatch):
     monkeypatch.setattr(stats, "SYSLOG_DATA_DIR", tmp_path)
     rsyslog._heartbeat_cache.clear()
     rsyslog._event_rate_cache.clear()
+    rsyslog._file_counts.clear()
     stats._line_count_cache.clear()
     return tmp_path
 
@@ -55,16 +55,6 @@ def test_heartbeat_thresholds(logdir):
     assert rsyslog._compute_heartbeat(None)[0]["status"] == "crit"
 
 
-def test_tail_lines_plain_and_gzip(logdir):
-    p = write(logdir / "t.log", [f"line{i}" for i in range(10)])
-    assert rsyslog._tail_lines(p, n=3) == ["line7\n", "line8\n", "line9\n"]
-    gz = logdir / "t.log.gz"
-    with gzip.open(gz, "wt") as fh:
-        fh.write("".join(f"g{i}\n" for i in range(5)))
-    assert [l.strip() for l in rsyslog._tail_lines(gz, n=2)] == ["g3", "g4"]
-    assert rsyslog._tail_lines(logdir / "missing.log") == []
-
-
 def test_event_counting_handles_invalid_json_and_timezone_offset(logdir):
     now = datetime.now(timezone.utc)
     local = now.astimezone(timezone(timedelta(hours=2))).isoformat(timespec="seconds")      # e.g. ...+02:00
@@ -85,6 +75,29 @@ def test_event_counting_respects_allowed_hosts_case_insensitively(logdir):
     write(logdir / "x/2026/11/HostA_[10.0.0.1].log", ['{"timereported":"%s"}' % datetime.now(timezone.utc).isoformat()])
     write(logdir / "x/2026/11/hostb_[10.0.0.2].log", ['{"timereported":"%s"}' % datetime.now(timezone.utc).isoformat()])
     assert set(rsyslog._count_events_per_host(["hosta"])) == {"hosta"}
+
+
+def test_event_counting_is_complete_and_incremental(logdir):
+    def line(minutes_ago):
+        ts = datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)
+        return '{"timestamp":"%s","message": x}' % ts.isoformat()
+
+    p = write(logdir / "h1/h1_[10.0.0.1].log", [line(5)] * 40000 + [line(90)] * 3)
+    hourly = rsyslog._count_events_per_host(None)["h1"]["hourly"]
+    assert (hourly[0], hourly[1]) == (40000, 3)                  # no line limit
+
+    with p.open("a", encoding="utf-8") as fh:
+        fh.write(line(1) + "\n" + line(1)[:20])                  # second line not finished yet
+    assert rsyslog._count_events_per_host(None)["h1"]["hourly"][0] == 40001
+    with p.open("a", encoding="utf-8") as fh:
+        fh.write(line(1)[20:] + "\n")
+    assert rsyslog._count_events_per_host(None)["h1"]["hourly"][0] == 40002
+
+    p.write_text(line(1) + "\n", encoding="utf-8")               # truncated / rotated
+    assert rsyslog._count_events_per_host(None)["h1"]["hourly"][0] == 1
+    p.unlink()
+    assert rsyslog._count_events_per_host(None) == {}
+    assert not rsyslog._file_counts
 
 
 def test_line_counter_reads_only_appended_bytes_and_handles_rotation(logdir):

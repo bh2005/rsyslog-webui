@@ -1,13 +1,14 @@
-from collections import deque
 import difflib
 import io
 import json
+import os
 import re
 
 import regex as _regex  # Regex-Suche mit Zeitlimit (stdlib-re kann per Backtracking den ganzen Prozess blockieren)
 import shutil
 import smtplib
 import subprocess
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
@@ -986,82 +987,100 @@ ANOMALY_THROTTLE_S  = 3600   # min interval between anomaly emails per host
 ANOMALY_FACTOR      = 3.0    # current hour > N× rolling average → anomaly
 
 
-def _tail_lines(path: Path, n: int = 30000) -> List[str]:
-    """Letzte n Zeilen streamend lesen, ohne die ganze Datei in den Speicher zu laden
-    (Log-Dateien können hunderte MB groß werden — .read_text() auf der kompletten
-    Datei hat den API-Prozess bereits einmal per OOM-Killer abschießen lassen)."""
-    try:
-        import gzip as _gzip
-        opener = _gzip.open if path.suffix == ".gz" else open
-        with opener(path, "rt", errors="ignore") as fh:
-            return list(deque(fh, maxlen=n))
-    except Exception:
-        return []
+_RE_EVENT_TS = re.compile(rb'"(?:timereported|timestamp)"\s*:\s*"([^"]+)"')
+
+# Incremental counting: read only the bytes appended to each file and remember the number of
+# events per minute. Counts are complete (no line limit) without re-reading large files on
+# every request or keeping them in memory.
+_file_counts: dict[str, dict] = {}   # path -> {"inode", "offset", "minutes": {epoch_min: n}}
+_file_counts_lock = threading.Lock()
+_READ_CHUNK = 4 * 1024 * 1024
 
 
-_RE_EVENT_TS = re.compile(r'"(?:timereported|timestamp)"\s*:\s*"([^"]+)"')
+def _update_file_counts(path: Path, st: os.stat_result, ts_memo: dict) -> dict:
+    """Read newly completed lines and return {epoch minute: count}."""
+    key = str(path)
+    state = _file_counts.get(key)
+    if state is None or state["inode"] != st.st_ino or st.st_size < state["offset"]:
+        state = {"inode": st.st_ino, "offset": 0, "minutes": {}}   # new, replaced or truncated
+        _file_counts[key] = state
+    if st.st_size == state["offset"]:
+        return state["minutes"]
+
+    minutes = state["minutes"]
+    with path.open("rb") as fh:
+        fh.seek(state["offset"])
+        rest = b""
+        while True:
+            chunk = fh.read(_READ_CHUNK)
+            if not chunk:
+                break
+            lines = (rest + chunk).split(b"\n")
+            rest = lines.pop()          # partial line: count once complete
+            for line in lines:
+                state["offset"] += len(line) + 1
+                m = _RE_EVENT_TS.search(line)
+                if not m:
+                    continue
+                raw = m.group(1)
+                memo_key = (raw[:16], raw[-6:])     # minute + UTC offset
+                minute = ts_memo.get(memo_key)
+                if minute is None:
+                    ts = _parse_ts(raw.decode("ascii", "ignore"))
+                    if ts is None:
+                        continue
+                    minute = ts_memo[memo_key] = int(ts.timestamp() // 60)
+                minutes[minute] = minutes.get(minute, 0) + 1
+    return minutes
 
 
 def _count_events_per_host(allowed: Optional[List[str]], days_back: int = 14
                             ) -> Dict[str, Dict[str, int]]:
     """
-    Returns {host: {bucket_key: count}} where bucket_key is
-    'h{0..23}' for hourly (last 24h) or 'd{0..days_back-1}' for daily.
+    Returns {host: {"hourly": {0..23: count}, "daily": {0..days_back-1: count}}},
+    Index 0 = the last 60 minutes or 24 hours.
     """
     if not SYSLOG_DATA_DIR.exists():
         return {}
 
-    now = datetime.utcnow()
-    cutoff = now - timedelta(days=days_back)
+    now = time.time()
+    now_minute = int(now // 60)
+    cutoff = now - days_back * 86400
     result: Dict[str, Dict[str, int]] = {}
+    ts_memo: dict = {}
 
-    # Group files by the actual hostname (not by top-level directory) - covers both
-    # the host-based and the category-based layout, see _hostname_from_path.
-    files_by_host: Dict[str, list] = {}
-    for f in SYSLOG_DATA_DIR.rglob("*.log"):
-        host = _hostname_from_path(f)
-        if allowed is not None and host not in allowed:
-            continue
-        files_by_host.setdefault(host, []).append(f)
-
-    for host, files in files_by_host.items():
-        hourly = {i: 0 for i in range(24)}
-        daily  = {i: 0 for i in range(days_back)}
-
-        for f in sorted(files):
+    with _file_counts_lock:
+        seen = set()
+        for f in SYSLOG_DATA_DIR.rglob("*.log"):
+            # Group by the actual hostname (not the top-level directory),
+            # see _hostname_from_path.
+            host = _hostname_from_path(f)
             try:
-                mtime = datetime.utcfromtimestamp(f.stat().st_mtime)
-                if mtime < cutoff:
+                st = f.stat()
+                if st.st_mtime < cutoff:
                     continue
+                seen.add(str(f))
+                if allowed is not None and host not in allowed:
+                    continue
+                minutes = _update_file_counts(f, st, ts_memo)
             except OSError:
                 continue
 
-            for line in _tail_lines(f):
-                line = line.strip()
-                if not line:
+            data = result.setdefault(host, {
+                "hourly": {i: 0 for i in range(24)},
+                "daily":  {i: 0 for i in range(days_back)},
+            })
+            for minute, count in minutes.items():
+                age = now_minute - minute
+                if age < 0:
                     continue
-                try:
-                    # Regex instead of json.loads: lines are often not valid JSON
-                    # (unquoted "message") - every such line would be dropped otherwise.
-                    m = _RE_EVENT_TS.search(line)
-                    if not m:
-                        continue
-                    ts_aw = _parse_ts(m.group(1))
-                    if ts_aw is None:
-                        continue
-                    # Respect the offset (rsyslog writes local time, e.g. +02:00)
-                    ts = ts_aw.astimezone(timezone.utc).replace(tzinfo=None)
-                    diff = now - ts
-                    h = int(diff.total_seconds() / 3600)
-                    d = int(diff.total_seconds() / 86400)
-                    if 0 <= h < 24:
-                        hourly[h] += 1
-                    if 0 <= d < days_back:
-                        daily[d] += 1
-                except Exception:
-                    pass
+                if age < 24 * 60:
+                    data["hourly"][age // 60] += count
+                if age < days_back * 1440:
+                    data["daily"][age // 1440] += count
 
-        result[host] = {"hourly": hourly, "daily": daily}
+        for gone in set(_file_counts) - seen:     # forget rotated or expired files
+            del _file_counts[gone]
 
     return result
 
@@ -1073,7 +1092,7 @@ _event_rate_cache: dict[str, tuple[float, dict]] = {}  # allowed-key -> (ts, cou
 
 
 def _count_events_per_host_cached(allowed: Optional[List[str]], days_back: int = 14) -> dict:
-    """Wie _count_events_per_host, aber mit kurzem TTL-Cache."""
+    """Like _count_events_per_host, with a short TTL cache for the aggregation."""
     key = ",".join(sorted(allowed)) if allowed is not None else "*"
     cached = _event_rate_cache.get(key)
     now = time.time()
